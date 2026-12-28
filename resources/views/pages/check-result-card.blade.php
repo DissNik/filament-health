@@ -1,24 +1,29 @@
 @php
-    $label = $result->label ?: $result->name;
-    $message = filled($result->notificationMessage) ? $result->notificationMessage : $result->shortSummary;
-    $preview = \Illuminate\Support\Str::limit($message, 160);
-    $summary = $result->shortSummary;
-    $hasAdditionalSummary = filled($summary) && $summary !== $message && strcasecmp($summary, $result->status) !== 0;
-    $metadata = $healthPlugin->getCheckMetadata($result);
+    $label = $card->label;
+    $grouped = $card->icon !== null;
+    $first = $card->checks[0];
+    $message = \Dissnik\FilamentHealth\Support\HealthCard::message($first);
+    $hasDetails = $hasCheckHistory || $grouped || $healthPlugin->getCheckMetadata($first) !== []
+        || (filled($message) && $card->messages[0] !== $message && (filled($first->notificationMessage) || strlen($message) > 160))
+        || (filled($first->shortSummary) && $first->shortSummary !== $message && strcasecmp($first->shortSummary, $first->status) !== 0);
 @endphp
 
-<li class="health-result-card" data-severity="{{ $result->status }}" wire:key="health-check-{{ $result->name }}">
+<li class="health-result-card" data-severity="{{ $card->status }}" wire:key="health-check-{{ $card->name }}">
     <div class="health-result-heading">
-        <x-filament-spatie-health::check-icon :name="$result->name" class="health-result-icon" />
-        <x-filament-spatie-health::status-badge :status="$result->status" />
+        <x-filament-spatie-health::check-icon :name="$card->name" :icon="$card->icon" class="health-result-icon" />
+        <x-filament-spatie-health::status-badge :status="$card->status" />
     </div>
     <h2>{{ $label }}</h2>
-    @if (filled($preview))
-        <p>{{ $preview }}</p>
-    @endif
+    @foreach ($card->messages as $preview)
+        @if (filled($preview))
+            <p>{{ $preview }}</p>
+        @endif
+    @endforeach
 
-    @if ($hasCheckHistory || $preview !== $message || $hasAdditionalSummary || $metadata !== [])
-        @php($dialogId = $this->getId() . '-check-' . sha1($result->name))
+    @if ($hasDetails)
+        @php
+            $dialogId = $this->getId() . '-check-' . sha1($card->name);
+        @endphp
         <div class="health-result-actions">
             <x-filament::link tag="button" type="button" size="sm" aria-haspopup="dialog"
                 :aria-controls="$dialogId"
@@ -38,7 +43,7 @@
             >
                 <x-slot name="header">
                     <div class="filament-spatie-health health-details-header">
-                        <x-filament-spatie-health::check-icon :name="$result->name" class="health-result-icon" />
+                        <x-filament-spatie-health::check-icon :name="$card->name" :icon="$card->icon" class="health-result-icon" />
                         <div>
                             <h2 id="{{ $dialogId }}-title">{{ $label }}</h2>
                             <time datetime="{{ $lastRanAt->toIso8601String() }}" title="{{ $lastRanAt->isoFormat('LLLL') }}">
@@ -49,35 +54,47 @@
                 </x-slot>
 
                 <div class="filament-spatie-health health-check-details">
-                    <div class="health-details-result" data-severity="{{ $result->status }}">
-                        <x-filament-spatie-health::status-badge :status="$result->status" />
-                        @if ($hasAdditionalSummary)
-                            <strong>{{ $summary }}</strong>
+                    @foreach ($card->checks as $result)
+                        @php
+                            $status = \Dissnik\FilamentHealth\Support\HealthCard::status($result);
+                            $message = \Dissnik\FilamentHealth\Support\HealthCard::message($result);
+                            $summary = $result->shortSummary;
+                            $hasAdditionalSummary = filled($summary) && $summary !== $message && strcasecmp($summary, $result->status) !== 0;
+                            $metadata = $healthPlugin->getCheckMetadata($result);
+                        @endphp
+                        @if ($grouped)
+                            <h3>{{ \Dissnik\FilamentHealth\Support\HealthCard::label($result) }}</h3>
                         @endif
-                        @if (filled($message))
-                            <p>{{ $message }}</p>
-                        @endif
-                    </div>
-                    @if ($metadata !== [])
-                        <section>
-                            <h3>{{ __('filament-spatie-health::health.recorded_values') }}</h3>
-                            <dl>
-                                @foreach ($metadata as $field)
-                                    <div>
-                                        <dt>{{ $field['label'] }}</dt>
-                                        <dd>{{ is_bool($field['value']) ? json_encode($field['value']) : $field['value'] }}</dd>
-                                    </div>
-                                @endforeach
-                            </dl>
-                        </section>
-                    @endif
-                    @if ($hasCheckHistory)
-                        <div x-data="{ history: null }" data-dialog="{{ $dialogId }}" data-check="{{ $result->name }}"
-                            x-on:open-modal.window="if ($event.detail.id === $el.dataset.dialog) history = await $wire.checkHistory($el.dataset.check)">
-                            <x-filament::loading-indicator x-show="history === null" />
-                            <div x-html="history"></div>
+                        <div class="health-details-result" data-severity="{{ $status }}">
+                            <x-filament-spatie-health::status-badge :status="$status" />
+                            @if ($hasAdditionalSummary)
+                                <strong>{{ $summary }}</strong>
+                            @endif
+                            @if (filled($message))
+                                <p>{{ $message }}</p>
+                            @endif
                         </div>
-                    @endif
+                        @if ($metadata !== [])
+                            <section>
+                                <h3>{{ __('filament-spatie-health::health.recorded_values') }}</h3>
+                                <dl>
+                                    @foreach ($metadata as $field)
+                                        <div>
+                                            <dt>{{ $field['label'] }}</dt>
+                                            <dd>{{ is_bool($field['value']) ? json_encode($field['value']) : $field['value'] }}</dd>
+                                        </div>
+                                    @endforeach
+                                </dl>
+                            </section>
+                        @endif
+                        @if ($hasCheckHistory)
+                            <div x-data="{ history: null }" data-dialog="{{ $dialogId }}" data-check="{{ $result->name }}"
+                                x-on:open-modal.window="if ($event.detail.id === $el.dataset.dialog) history = await $wire.checkHistory($el.dataset.check)">
+                                <x-filament::loading-indicator x-show="history === null" />
+                                <div x-html="history"></div>
+                            </div>
+                        @endif
+                    @endforeach
                 </div>
             </x-filament::modal>
         @endteleport

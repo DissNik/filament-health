@@ -1,7 +1,10 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth\Tests;
+namespace Dissnik\FilamentHealth\Tests;
 
+use Dissnik\FilamentHealth\FilamentHealthPlugin;
+use Dissnik\FilamentHealth\Pages\HealthCheckResults;
+use Dissnik\FilamentHealth\Widgets\HealthOverviewWidget;
 use Filament\Contracts\Plugin;
 use Filament\FilamentManager;
 use Filament\Pages\Page;
@@ -9,9 +12,6 @@ use Filament\Panel;
 use Filament\Support\Facades\FilamentAsset;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ShuvroRoy\FilamentSpatieLaravelHealth\FilamentSpatieLaravelHealthPlugin;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Pages\HealthCheckResults;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Widgets\HealthOverviewWidget;
 
 enum NavigationGroup: string
 {
@@ -20,14 +20,14 @@ enum NavigationGroup: string
 
 class PluginTest extends TestCase
 {
-    private FilamentSpatieLaravelHealthPlugin $plugin;
+    private FilamentHealthPlugin $plugin;
 
     private Panel $panel;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->plugin = FilamentSpatieLaravelHealthPlugin::make();
+        $this->plugin = FilamentHealthPlugin::make();
         $this->panel = Panel::make()->id('test')->plugin($this->plugin);
         app(FilamentManager::class)->setCurrentPanel($this->panel);
     }
@@ -38,13 +38,13 @@ class PluginTest extends TestCase
         self::assertSame(HealthCheckResults::class, $this->plugin->getPage());
         self::assertContains(HealthCheckResults::class, $this->panel->getPages());
         self::assertNotContains(HealthOverviewWidget::class, $this->panel->getWidgets());
-        self::assertSame($this->plugin, FilamentSpatieLaravelHealthPlugin::get());
+        self::assertSame($this->plugin, FilamentHealthPlugin::get());
         $this->plugin->boot($this->panel);
     }
 
     public function test_dashboard_widget_can_be_enabled_per_panel(): void
     {
-        $panel = Panel::make()->id('operations')->plugin(FilamentSpatieLaravelHealthPlugin::make()->dashboardWidget());
+        $panel = Panel::make()->id('operations')->plugin(FilamentHealthPlugin::make()->dashboardWidget());
 
         self::assertContains(HealthOverviewWidget::class, $panel->getWidgets());
         self::assertContains(HealthCheckResults::class, $panel->getPages());
@@ -103,26 +103,26 @@ class PluginTest extends TestCase
     {
         $this->panel->registerAssets();
 
-        $styles = FilamentAsset::getStyles(['shuvroroy/filament-spatie-laravel-health']);
+        $styles = FilamentAsset::getStyles(['dissnik/filament-health']);
         self::assertCount(1, $styles);
         self::assertSame('filament-spatie-health-styles', $styles[0]->getId());
         self::assertStringEndsWith('/resources/dist/plugin.css', (string) $styles[0]->getPath());
-        self::assertStringContainsString('/css/shuvroroy/filament-spatie-laravel-health/filament-spatie-health-styles.css?v=', $styles[0]->getHref());
+        self::assertStringContainsString('/css/dissnik/filament-health/filament-spatie-health-styles.css?v=', $styles[0]->getHref());
         self::assertFalse($styles[0]->isLoadedOnRequest());
     }
 
-    /** @return iterable<string, array{callable(FilamentSpatieLaravelHealthPlugin): mixed, callable(FilamentSpatieLaravelHealthPlugin): mixed}> */
+    /** @return iterable<string, array{callable(FilamentHealthPlugin): mixed, callable(FilamentHealthPlugin): mixed}> */
     public static function invalidClosureProviders(): iterable
     {
-        yield 'navigation group' => [fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->navigationGroup(fn () => []), fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->getNavigationGroup()];
-        yield 'navigation sort' => [fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->navigationSort(fn () => []), fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->getNavigationSort()];
-        yield 'navigation icon' => [fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->navigationIcon(fn () => []), fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->getNavigationIcon()];
-        yield 'navigation label' => [fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->navigationLabel(fn () => []), fn (FilamentSpatieLaravelHealthPlugin $plugin) => $plugin->getNavigationLabel()];
+        yield 'navigation group' => [fn (FilamentHealthPlugin $plugin) => $plugin->navigationGroup(fn () => []), fn (FilamentHealthPlugin $plugin) => $plugin->getNavigationGroup()];
+        yield 'navigation sort' => [fn (FilamentHealthPlugin $plugin) => $plugin->navigationSort(fn () => []), fn (FilamentHealthPlugin $plugin) => $plugin->getNavigationSort()];
+        yield 'navigation icon' => [fn (FilamentHealthPlugin $plugin) => $plugin->navigationIcon(fn () => []), fn (FilamentHealthPlugin $plugin) => $plugin->getNavigationIcon()];
+        yield 'navigation label' => [fn (FilamentHealthPlugin $plugin) => $plugin->navigationLabel(fn () => []), fn (FilamentHealthPlugin $plugin) => $plugin->getNavigationLabel()];
     }
 
     /**
-     * @param  callable(FilamentSpatieLaravelHealthPlugin): mixed  $configure
-     * @param  callable(FilamentSpatieLaravelHealthPlugin): mixed  $read
+     * @param  callable(FilamentHealthPlugin): mixed  $configure
+     * @param  callable(FilamentHealthPlugin): mixed  $read
      */
     #[DataProvider('invalidClosureProviders')]
     public function test_it_rejects_invalid_closure_results(callable $configure, callable $read): void
@@ -137,7 +137,7 @@ class PluginTest extends TestCase
         app(FilamentManager::class)->setCurrentPanel(Panel::make()->id('empty'));
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageMatches('/not registered/');
-        FilamentSpatieLaravelHealthPlugin::get();
+        FilamentHealthPlugin::get();
     }
 
     public function test_it_fails_clearly_when_the_registered_plugin_has_the_wrong_type(): void
@@ -158,6 +158,6 @@ class PluginTest extends TestCase
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageMatches('/not registered/');
-        FilamentSpatieLaravelHealthPlugin::get();
+        FilamentHealthPlugin::get();
     }
 }

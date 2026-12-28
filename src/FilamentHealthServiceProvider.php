@@ -1,11 +1,11 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth;
+namespace Dissnik\FilamentHealth;
 
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
-class FilamentSpatieLaravelHealthServiceProvider extends PackageServiceProvider
+class FilamentHealthServiceProvider extends PackageServiceProvider
 {
     public function configurePackage(Package $package): void
     {

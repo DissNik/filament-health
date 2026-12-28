@@ -40,7 +40,7 @@
                                     <span class="health-group-preview">
                                         @foreach ($checks->take(3) as $check)
                                             <span class="health-group-check">
-                                                <x-filament-spatie-health::check-icon :name="$check->name" />
+                                                <x-filament-spatie-health::check-icon :name="$check->name" :icon="$check->icon" />
                                                 <span>{{ $check->label ?: $check->name }}</span>
                                             </span>
                                         @endforeach

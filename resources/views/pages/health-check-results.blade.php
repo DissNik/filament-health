@@ -10,7 +10,7 @@
                 <div class="health-filter-tabs" role="group" aria-label="{{ __('filament-spatie-health::health.pages.health_check_results.heading') }}">
                     <button type="button" aria-pressed="{{ $needsAttention ? 'false' : 'true' }}" wire:click="$set('needsAttention', false)">
                         {{ __('filament-spatie-health::health.all_checks') }}
-                        <span>{{ $checkResults?->storedCheckResults->count() ?? 0 }}</span>
+                        <span>{{ $totalCount }}</span>
                     </button>
                     <button type="button" aria-pressed="{{ $needsAttention ? 'true' : 'false' }}" wire:click="$set('needsAttention', true)">
                         {{ __('filament-spatie-health::health.needs_attention') }}
@@ -28,7 +28,7 @@
 
             @if ($visibleResults?->isNotEmpty())
                 <ul class="health-result-grid">
-                    @foreach ($visibleResults as $result)
+                    @foreach ($visibleResults as $card)
                         @include('filament-spatie-health::pages.check-result-card')
                     @endforeach
                 </ul>

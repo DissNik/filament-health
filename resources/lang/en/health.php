@@ -17,6 +17,7 @@ return [
     'run_unavailable' => 'This run is no longer available.',
 
     'status_labels' => [
+        'maintenance' => 'Maintenance',
         'ok' => 'Passing',
         'failed' => 'Failed',
         'warning' => 'Warning',
@@ -33,6 +34,7 @@ return [
     ],
 
     'status_counts' => [
+        'maintenance' => ':count maintenance',
         'ok' => ':count passing',
         'other' => ':count other',
         'failed' => ':count failed',

@@ -42,7 +42,7 @@
     --health-success: #167153;
     --health-warning: #995707;
     --health-danger: #b23745;
-    --health-crash: #93366a;
+    --health-crash: #ac450a;
     --health-info: #336899;
     --health-state: var(--health-muted);
     color: var(--health-ink);
@@ -52,7 +52,8 @@
     [data-severity="warning"] { --health-state: var(--health-warning); }
     [data-severity="failed"] { --health-state: var(--health-danger); }
     [data-severity="crashed"] { --health-state: var(--health-crash); }
-    [data-severity="skipped"] { --health-state: var(--health-info); }
+    [data-severity="maintenance"] { --health-state: var(--health-info); }
+    [data-severity="skipped"] { --health-state: var(--health-muted); }
 
     .health-card, .health-result-card, .health-results-empty {
         border: 1px solid var(--health-border);
@@ -117,7 +118,7 @@
     --health-success: #87daba;
     --health-warning: #f3c478;
     --health-danger: #ffa2a9;
-    --health-crash: #edabda;
+    --health-crash: #fda873;
     --health-info: #a0c6ef;
 }
 
@@ -193,6 +194,7 @@
         line-height: 1.3;
     }
     .health-result-card p {
+        white-space: pre-line;
         margin-block-start: 0.35rem;
         max-inline-size: 62ch;
         color: var(--health-muted);

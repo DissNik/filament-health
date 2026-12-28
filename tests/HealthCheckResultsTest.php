@@ -1,15 +1,15 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth\Tests;
+namespace Dissnik\FilamentHealth\Tests;
 
 use Carbon\Carbon;
+use Dissnik\FilamentHealth\FilamentHealthPlugin;
+use Dissnik\FilamentHealth\Pages\HealthCheckResults;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\FilamentManager;
 use Filament\Notifications\Notification;
 use Filament\Panel;
-use ShuvroRoy\FilamentSpatieLaravelHealth\FilamentSpatieLaravelHealthPlugin;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Pages\HealthCheckResults;
 use Spatie\Health\ResultStores\ResultStore;
 use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResults;
 
@@ -33,14 +33,14 @@ class HealthCheckResultsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $plugin = FilamentSpatieLaravelHealthPlugin::make();
+        $plugin = FilamentHealthPlugin::make();
         $panel = Panel::make()->id('test')->plugin($plugin);
         app(FilamentManager::class)->setCurrentPanel($panel);
     }
 
     public function test_it_uses_plugin_navigation_title_and_authorization_settings(): void
     {
-        $plugin = FilamentSpatieLaravelHealthPlugin::get()->navigationGroup('Operations')->navigationLabel('Health status')->navigationSort(7)->navigationIcon('heroicon-o-signal')->authorize(false);
+        $plugin = FilamentHealthPlugin::get()->navigationGroup('Operations')->navigationLabel('Health status')->navigationSort(7)->navigationIcon('heroicon-o-signal')->authorize(false);
         $page = new HealthCheckResults;
 
         self::assertSame('Operations', HealthCheckResults::getNavigationGroup());

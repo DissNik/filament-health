@@ -1,2 +1,2 @@
 providers:
-  - ShuvroRoy\FilamentSpatieLaravelHealth\FilamentSpatieLaravelHealthServiceProvider
+  - Dissnik\FilamentHealth\FilamentHealthServiceProvider

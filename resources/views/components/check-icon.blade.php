@@ -1,15 +1,37 @@
-@props(['name'])
+@props(['name', 'icon' => null])
 
 <span {{ $attributes }} aria-hidden="true">
-    <x-filament::icon :icon="match ($name) {
-        'Queue', 'Horizon' => 'heroicon-o-queue-list',
-        'Database', 'DatabaseSize', 'DatabaseTableSize', 'DatabaseConnectionCount' => 'heroicon-o-circle-stack',
-        'Disk', 'UsedDiskSpace' => 'heroicon-o-server-stack',
-        'Cache', 'Redis', 'RedisMemoryUsage' => 'heroicon-o-bolt',
+    <x-filament::icon :icon="$icon ?? match ($name) {
+        'Environment' => 'heroicon-o-cog-6-tooth',
+        'DebugMode' => 'heroicon-o-bug-ant',
+        'Database' => 'heroicon-o-circle-stack',
+        'Redis' => 'heroicon-o-server',
+        'Cache' => 'heroicon-o-bolt',
+        'UsedDiskSpace' => 'heroicon-o-chart-pie',
+        'DomainExpiration' => 'heroicon-o-globe-alt',
+        'PhpRuntimeSecurity' => 'heroicon-o-cpu-chip',
+        'ComposerSecurity' => 'heroicon-o-shield-check',
+        'NpmSecurity' => 'heroicon-o-shield-exclamation',
+        'DependencySecurity' => 'heroicon-o-shield-check',
+        'ComposerUpdates' => 'heroicon-o-cube',
+        'NpmUpdates' => 'heroicon-o-code-bracket',
         'Backups' => 'heroicon-o-archive-box',
-        'Schedule' => 'heroicon-o-clock',
-        'MailTransport' => 'heroicon-o-envelope',
+        'DatabaseSize' => 'heroicon-o-scale',
+        'DatabaseConnectionCount' => 'heroicon-o-arrows-right-left',
+        'DatabaseTableSize' => 'heroicon-o-table-cells',
+        'FlareErrorOccurrenceCount' => 'heroicon-o-exclamation-circle',
+        'Horizon' => 'heroicon-o-view-columns',
+        'Meilisearch' => 'heroicon-o-magnifying-glass',
+        'OptimizedApp' => 'heroicon-o-rocket-launch',
         'Ping' => 'heroicon-o-signal',
+        'Queue' => 'heroicon-o-queue-list',
+        'RedisMemoryUsage' => 'heroicon-o-server-stack',
+        'Reverb' => 'heroicon-o-radio',
+        'Schedule' => 'heroicon-o-clock',
+        'SslCertificate' => 'heroicon-o-lock-closed',
+        'LinuxMemory' => 'heroicon-o-chart-bar',
+        'MailTransport' => 'heroicon-o-envelope',
+        'Disk' => 'heroicon-o-server-stack',
         default => 'heroicon-o-clipboard-document-check',
     }" />
 </span>

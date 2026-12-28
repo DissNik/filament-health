@@ -1,12 +1,12 @@
 {
-    "name": "shuvroroy/filament-spatie-laravel-health",
-    "description": "This plugin is built on top of Spatie's Laravel-health package",
+    "name": "dissnik/filament-health",
+    "description": "Filament dashboard and grouped health checks for Spatie Laravel Health",
     "keywords": [
         "filament",
         "laravel-health",
         "filament-spatie-laravel-health"
     ],
-    "homepage": "https://github.com/shuvroroy/filament-spatie-laravel-health",
+    "homepage": "https://github.com/DissNik/filament-health",
     "license": "MIT",
     "authors": [
         {
@@ -17,9 +17,15 @@
     ],
     "require": {
         "php": "^8.2",
+        "composer/semver": "^3.6.2",
         "filament/filament": "^4.0|^5.0",
         "spatie/laravel-health": "^1.23",
         "spatie/laravel-package-tools": "^1.9"
+    },
+    "suggest": {
+        "ext-curl": "Required for TLS certificates and RDAP domain checks",
+        "ext-intl": "Required for internationalized domain names",
+        "ext-openssl": "Required to read TLS certificate validity dates"
     },
     "require-dev": {
         "larastan/larastan": "^3.0",
@@ -36,12 +42,12 @@
     },
     "autoload": {
         "psr-4": {
-            "ShuvroRoy\\FilamentSpatieLaravelHealth\\": "src"
+            "Dissnik\\FilamentHealth\\": "src"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "ShuvroRoy\\FilamentSpatieLaravelHealth\\Tests\\": "tests"
+            "Dissnik\\FilamentHealth\\Tests\\": "tests"
         }
     },
     "scripts": {
@@ -60,7 +66,7 @@
     "extra": {
         "laravel": {
             "providers": [
-                "ShuvroRoy\\FilamentSpatieLaravelHealth\\FilamentSpatieLaravelHealthServiceProvider"
+                "Dissnik\\FilamentHealth\\FilamentHealthServiceProvider"
             ]
         }
     },

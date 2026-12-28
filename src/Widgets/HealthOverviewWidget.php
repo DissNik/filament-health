@@ -1,15 +1,17 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth\Widgets;
+namespace Dissnik\FilamentHealth\Widgets;
 
 use Carbon\Carbon;
+use Dissnik\FilamentHealth\FilamentHealthPlugin;
+use Dissnik\FilamentHealth\Support\ChecksNeedingAttention;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Collection;
-use ShuvroRoy\FilamentSpatieLaravelHealth\FilamentSpatieLaravelHealthPlugin;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Support\ChecksNeedingAttention;
 use Spatie\Health\Models\HealthCheckResultHistoryItem;
 use Spatie\Health\ResultStores\EloquentHealthResultStore;
 use Spatie\Health\ResultStores\ResultStore;
+use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResult;
+use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResults;
 
 class HealthOverviewWidget extends Widget
 {
@@ -19,7 +21,7 @@ class HealthOverviewWidget extends Widget
 
     public static function canView(): bool
     {
-        $plugin = FilamentSpatieLaravelHealthPlugin::get();
+        $plugin = FilamentHealthPlugin::get();
 
         return $plugin->isAuthorized() && $plugin->getPage()::canAccess();
     }
@@ -30,23 +32,24 @@ class HealthOverviewWidget extends Widget
 
         $store = app(ResultStore::class);
         $results = $store->latestResults();
-        $attention = ChecksNeedingAttention::from($results);
-        $page = FilamentSpatieLaravelHealthPlugin::get()->getPage();
+        $cards = FilamentHealthPlugin::get()->cards($results);
+        $attention = ChecksNeedingAttention::from($cards);
+        $page = FilamentHealthPlugin::get()->getPage();
 
         return [
             'resultsPage' => $page,
             'recentRuns' => $results ? $this->recentRuns($store) : collect(),
-            'statusCounts' => $results?->storedCheckResults->countBy('status'),
+            'statusCounts' => $cards->countBy('status'),
             'checksByStatus' => $attention->groupBy('status'),
             'attentionCount' => $attention->count(),
-            'totalCount' => $results?->storedCheckResults->count() ?? 0,
+            'totalCount' => $cards->count(),
             'lastRanAt' => $results ? Carbon::instance($results->finishedAt) : null,
             'allChecksUrl' => $page::getUrl(),
             'attentionUrl' => $page::getUrl(['needsAttention' => 1]),
         ];
     }
 
-    /** @return Collection<int, HealthCheckResultHistoryItem> */
+    /** @return Collection<int, covariant object> */
     private function recentRuns(ResultStore $store): Collection
     {
         if (! $store instanceof EloquentHealthResultStore) {
@@ -55,18 +58,29 @@ class HealthOverviewWidget extends Widget
 
         /** @var class-string<HealthCheckResultHistoryItem> $model */
         $model = $store::determineHistoryItemModel();
-        $statuses = ChecksNeedingAttention::statuses();
-        $placeholders = implode(', ', array_fill(0, count($statuses), '?'));
-
-        return $model::query()
+        $rows = $model::query()
             ->whereIn('batch', $this->recentBatchIds($model))
-            ->select('batch')
-            ->selectRaw('MAX(created_at) AS created_at, COUNT(*) AS total_count')
-            ->selectRaw("SUM(CASE WHEN status IN ({$placeholders}) THEN 1 ELSE 0 END) AS attention_count", $statuses)
-            ->groupBy('batch')
             ->orderBy('created_at')
             ->orderBy('batch')
-            ->get();
+            ->get(['batch', 'created_at', 'check_name', 'status', 'meta']);
+
+        $runs = [];
+        foreach ($rows->groupBy('batch') as $batch => $items) {
+            $time = $items[$items->count() - 1]->created_at;
+            $results = new StoredCheckResults($time);
+            foreach ($items as $item) {
+                $results->addCheck(new StoredCheckResult($item->check_name, status: $item->status, meta: $item->meta));
+            }
+            $cards = FilamentHealthPlugin::get()->cards($results);
+            $runs[] = (object) [
+                'batch' => $batch,
+                'created_at' => $time,
+                'total_count' => $cards->count(),
+                'attention_count' => ChecksNeedingAttention::from($cards)->count(),
+            ];
+        }
+
+        return collect($runs)->sortBy([['created_at', 'asc'], ['batch', 'asc']])->values();
     }
 
     /**
@@ -79,7 +93,6 @@ class HealthOverviewWidget extends Widget
         $before = null;
 
         do {
-            // Read complete groups of timestamps so runs tied at the cutoff are ranked together.
             $times = $model::query()
                 ->when($before !== null, fn ($query) => $query->where('created_at', '<', $before))
                 ->distinct()

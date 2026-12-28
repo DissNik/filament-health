@@ -1,8 +1,12 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth\Pages;
+namespace Dissnik\FilamentHealth\Pages;
 
 use Carbon\Carbon;
+use Dissnik\FilamentHealth\FilamentHealthPlugin;
+use Dissnik\FilamentHealth\Pages\Concerns\HasSelectedHealthRun;
+use Dissnik\FilamentHealth\Support\ChecksNeedingAttention;
+use Dissnik\FilamentHealth\Support\HealthCard;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -11,9 +15,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Renderless;
 use Livewire\Attributes\Url;
-use ShuvroRoy\FilamentSpatieLaravelHealth\FilamentSpatieLaravelHealthPlugin;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Pages\Concerns\HasSelectedHealthRun;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Support\ChecksNeedingAttention;
 use Spatie\Health\Commands\RunHealthChecksCommand;
 use Spatie\Health\Models\HealthCheckResultHistoryItem;
 use Spatie\Health\ResultStores\EloquentHealthResultStore;
@@ -26,7 +27,6 @@ class HealthCheckResults extends Page
 {
     use HasSelectedHealthRun;
 
-    // Check names are identifiers, even when the column's collation folds case or accents.
     private const EXACT_NAME_PREDICATES = [
         'mysql' => 'check_name = CAST(? AS BINARY)',
         'mariadb' => 'check_name = CAST(? AS BINARY)',
@@ -71,41 +71,43 @@ class HealthCheckResults extends Page
 
     public static function getNavigationGroup(): string | UnitEnum | null
     {
-        return FilamentSpatieLaravelHealthPlugin::get()->getNavigationGroup();
+        return FilamentHealthPlugin::get()->getNavigationGroup();
     }
 
     public static function getNavigationLabel(): string
     {
-        return FilamentSpatieLaravelHealthPlugin::get()->getNavigationLabel();
+        return FilamentHealthPlugin::get()->getNavigationLabel();
     }
 
     public static function getNavigationSort(): ?int
     {
-        return FilamentSpatieLaravelHealthPlugin::get()->getNavigationSort();
+        return FilamentHealthPlugin::get()->getNavigationSort();
     }
 
     public static function getNavigationIcon(): string
     {
-        return FilamentSpatieLaravelHealthPlugin::get()->getNavigationIcon();
+        return FilamentHealthPlugin::get()->getNavigationIcon();
     }
 
     public function getTitle(): string | Htmlable
     {
-        return FilamentSpatieLaravelHealthPlugin::get()->getNavigationLabel();
+        return FilamentHealthPlugin::get()->getNavigationLabel();
     }
 
     protected function getViewData(): array
     {
-        /** @var ResultStore $store The active binding follows the application's health.result_stores configuration. */
+        /** @var ResultStore $store */
         $store = app(ResultStore::class);
         $checkResults = $this->run === null ? $store->latestResults() : $this->savedRun($store, $this->run);
-        $attentionResults = ChecksNeedingAttention::from($checkResults);
+        $cards = FilamentHealthPlugin::get()->cards($checkResults);
+        $attentionResults = ChecksNeedingAttention::from($cards);
 
         return [
-            'healthPlugin' => FilamentSpatieLaravelHealthPlugin::get(),
+            'healthPlugin' => FilamentHealthPlugin::get(),
             'lastRanAt' => $checkResults ? Carbon::instance($checkResults->finishedAt) : null,
             'checkResults' => $checkResults,
-            'visibleResults' => $this->needsAttention ? $attentionResults : $checkResults?->storedCheckResults,
+            'totalCount' => $cards->count(),
+            'visibleResults' => $this->needsAttention ? $attentionResults : $cards,
             'hasCheckHistory' => $store instanceof EloquentHealthResultStore,
             'attentionCount' => $attentionResults->count(),
         ];
@@ -114,7 +116,7 @@ class HealthCheckResults extends Page
     #[Renderless]
     public function checkHistory(string $name, ResultStore $store): string
     {
-        abort_unless(static::canAccess() && FilamentSpatieLaravelHealthPlugin::get()->isAuthorized(), 403);
+        abort_unless(static::canAccess() && FilamentHealthPlugin::get()->isAuthorized(), 403);
 
         if (! $store instanceof EloquentHealthResultStore) {
             return '';
@@ -132,7 +134,10 @@ class HealthCheckResults extends Page
             ->latest('created_at')
             ->orderByDesc($historyItem->getIncrementing() ? $historyItem->getKeyName() : 'batch')
             ->limit(10)
-            ->get(['created_at', 'status']);
+            ->get(['created_at', 'status', 'meta'])
+            ->each(function (HealthCheckResultHistoryItem $item) use ($name): void {
+                $item->status = HealthCard::status(new StoredCheckResult($name, status: $item->status, meta: $item->meta));
+            });
 
         return view('filament-spatie-health::pages.check-history', [
             'outcomes' => $outcomes,
@@ -141,7 +146,7 @@ class HealthCheckResults extends Page
 
     private function savedRun(ResultStore $store, string $batch): ?StoredCheckResults
     {
-        abort_unless(static::canAccess() && FilamentSpatieLaravelHealthPlugin::get()->isAuthorized(), 403);
+        abort_unless(static::canAccess() && FilamentHealthPlugin::get()->isAuthorized(), 403);
 
         if (! $store instanceof EloquentHealthResultStore || ! Str::isUuid($batch)) {
             return null;
@@ -188,11 +193,11 @@ class HealthCheckResults extends Page
 
     private function canRunChecks(): bool
     {
-        return static::canAccess() && FilamentSpatieLaravelHealthPlugin::get()->isAuthorizedToRunChecks();
+        return static::canAccess() && FilamentHealthPlugin::get()->isAuthorizedToRunChecks();
     }
 
     public static function canAccess(): bool
     {
-        return FilamentSpatieLaravelHealthPlugin::get()->isAuthorized();
+        return FilamentHealthPlugin::get()->isAuthorized();
     }
 }

@@ -1,6 +1,10 @@
 # Changelog
 
-All notable changes to `filament-spatie-laravel-health` will be documented in this file.
+## v4.0.0
+
+Первый выпуск форка `dissnik/filament-health`. Добавлены группы проверок, статус обслуживания, локализованные сообщения, проверки Composer, npm, PHP, домена, SSL и памяти Linux. Установка и переход с исходного пакета описаны в [README](README.md).
+
+История исходного пакета `shuvroroy/filament-spatie-laravel-health` приведена ниже.
 
 ## v3.5.0 - 2026-11-28
 

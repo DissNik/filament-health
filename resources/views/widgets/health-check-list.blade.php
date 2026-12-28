@@ -1,12 +1,14 @@
 <ul class="health-check-list">
     @foreach ($checks as $check)
         <li>
-            <x-filament-spatie-health::check-icon :name="$check->name" class="health-row-icon" />
+            <x-filament-spatie-health::check-icon :name="$check->name" :icon="$check->icon" class="health-row-icon" />
             <div>
                 <strong>{{ $check->label ?: $check->name }}</strong>
-                @if (filled($message = $check->notificationMessage ?: $check->shortSummary))
-                    <p>{{ \Illuminate\Support\Str::limit($message, 160) }}</p>
-                @endif
+                @foreach ($check->messages as $message)
+                    @if (filled($message))
+                        <p>{{ $message }}</p>
+                    @endif
+                @endforeach
             </div>
             @if ($checks->count() === 1)
                 <x-filament-spatie-health::status-badge :status="$status" :count="1" />

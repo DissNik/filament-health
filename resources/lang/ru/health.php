@@ -2,9 +2,9 @@
 
 return [
 
-    'all_checks' => 'Все проверки',
-    'needs_attention' => 'Требуют внимания',
-    'none_need_attention' => 'Ни одна проверка не требует внимания.',
+    'all_checks' => 'Все',
+    'needs_attention' => 'С замечаниями',
+    'none_need_attention' => 'Проверок с замечаниями нет.',
     'no_results' => 'Результатов проверок пока нет.',
 
     'check_history' => 'Последние результаты',
@@ -17,26 +17,28 @@ return [
     'run_unavailable' => 'Этот запуск больше недоступен.',
 
     'status_labels' => [
-        'ok' => 'Пройдено',
-        'failed' => 'Не пройдено',
+        'maintenance' => 'Обслуживание',
+        'ok' => 'В норме',
+        'failed' => 'Критично',
         'warning' => 'Предупреждение',
-        'crashed' => 'Сбой',
+        'crashed' => 'Сбой проверки',
         'skipped' => 'Пропущено',
         'other' => 'Неизвестно',
     ],
 
     'status_groups' => [
-        'failed' => 'Ошибки',
+        'failed' => 'Критично',
         'warning' => 'Предупреждения',
-        'crashed' => 'Аварийно завершённые проверки',
+        'crashed' => 'Сбои проверок',
         'skipped' => 'Пропущенные проверки',
     ],
 
     'status_counts' => [
-        'ok' => 'Пройдено: :count',
+        'maintenance' => 'Обслуживание: :count',
+        'ok' => 'В норме: :count',
         'other' => 'Прочие: :count',
-        'failed' => 'Не пройдено: :count',
-        'crashed' => 'Аварийно завершено: :count',
+        'failed' => 'Критично: :count',
+        'crashed' => 'Сбоев проверок: :count',
         'warning' => 'Предупреждений: :count',
         'skipped' => 'Пропущено: :count',
     ],

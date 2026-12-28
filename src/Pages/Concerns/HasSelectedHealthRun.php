@@ -1,6 +1,6 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth\Pages\Concerns;
+namespace Dissnik\FilamentHealth\Pages\Concerns;
 
 use Illuminate\Http\Request;
 use Livewire\Attributes\Locked;
@@ -14,7 +14,6 @@ trait HasSelectedHealthRun
     {
         if ($request->query->has('run')) {
             $selector = $request->query('run');
-            // Null denotes the latest results. A present but malformed selector stays in saved-run mode.
             $this->run = is_string($selector) ? $selector : '';
         }
     }

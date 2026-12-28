@@ -1,9 +1,12 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth\Tests;
+namespace Dissnik\FilamentHealth\Tests;
 
 use BladeUI\Heroicons\BladeHeroiconsServiceProvider;
 use BladeUI\Icons\BladeIconsServiceProvider;
+use Dissnik\FilamentHealth\FilamentHealthPlugin;
+use Dissnik\FilamentHealth\Pages\HealthCheckResults;
+use Dissnik\FilamentHealth\Widgets\HealthOverviewWidget;
 use Filament\Actions\ActionsServiceProvider;
 use Filament\Facades\Filament;
 use Filament\Panel;
@@ -19,9 +22,6 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ShuvroRoy\FilamentSpatieLaravelHealth\FilamentSpatieLaravelHealthPlugin;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Pages\HealthCheckResults;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Widgets\HealthOverviewWidget;
 use Spatie\Health\Commands\RunHealthChecksCommand;
 use Spatie\Health\Models\HealthCheckResultHistoryItem;
 use Spatie\Health\ResultStores\EloquentHealthResultStore;
@@ -58,7 +58,7 @@ class HealthOverviewWidgetTest extends TestCase
         parent::setUp();
         config()->set('app.key', str_repeat('x', 32));
 
-        $plugin = FilamentSpatieLaravelHealthPlugin::make()->dashboardWidget()->usingPage(OperationsHealthPage::class);
+        $plugin = FilamentHealthPlugin::make()->dashboardWidget()->usingPage(OperationsHealthPage::class);
         $panel = Panel::make()->id('operations')->plugin($plugin);
         Filament::setCurrentPanel($panel);
         Route::name('filament.operations.')->prefix('operations')->group(fn () => OperationsHealthPage::registerRoutes($panel));
@@ -104,15 +104,43 @@ class HealthOverviewWidgetTest extends TestCase
             ->set('needsAttention', false)->assertSeeText('Cache');
     }
 
+    public function test_grouped_cards_share_one_outcome_with_the_dashboard_and_keep_all_details(): void
+    {
+        app()->setLocale('ru');
+        config()->set('health.treat_skipped_as_failure', false);
+        FilamentHealthPlugin::get()
+            ->group('Dependencies', 'heroicon-o-cube', ['Audit', 'Upgrade'])
+            ->group('Services', 'heroicon-o-server', ['Network', 'Cache'])
+            ->group('Runtime', 'heroicon-o-cpu-chip', ['Runtime', 'SkippedProbe']);
+        $results = new StoredCheckResults;
+        $results->addCheck(new StoredCheckResult('Upgrade', notificationMessage: 'v1 → v2', status: 'warning', meta: ['maintenance' => true]));
+        $results->addCheck(new StoredCheckResult('Network', notificationMessage: 'Timeout', status: 'crashed'));
+        $results->addCheck(new StoredCheckResult('Cache', notificationMessage: 'Unavailable', status: 'failed'));
+        $results->addCheck(new StoredCheckResult('Audit', notificationMessage: 'No issues', status: 'ok'));
+        $results->addCheck(new StoredCheckResult('Runtime', notificationMessage: 'Old', status: 'warning'));
+        $results->addCheck(new StoredCheckResult('SkippedProbe', notificationMessage: 'No response', status: 'crashed'));
+        $this->storeResults($results);
+
+        Livewire::test(HealthOverviewWidget::class)
+            ->assertSee('Все (3)')->assertSee('С замечаниями (2)')->assertSee('Обслуживание: 1')
+            ->assertSee('Критично: 1')->assertSee('Сбоев проверок: 1')->assertDontSee('Dependencies');
+        $page = Livewire::test(OperationsHealthPage::class);
+        $page->assertSee('Dependencies')
+            ->assertSeeInOrder(['No issues', 'v1 → v2'])->assertSee('Audit')->assertSee('Upgrade');
+        $page->set('needsAttention', true)->assertDontSee('Dependencies')
+            ->assertSee('Services')->assertSee('Timeout')->assertSee('Unavailable')
+            ->assertSee('Runtime')->assertSee('No response');
+        self::assertSame('warning', $results->storedCheckResults->firstOrFail()->status);
+    }
+
     public function test_history_chart_uses_the_configured_model_and_latest_twelve_batches_in_run_order(): void
     {
-        FilamentSpatieLaravelHealthPlugin::get()->checkMetadata(['Disk' => ['sample' => 'Disk sample']]);
+        FilamentHealthPlugin::get()->checkMetadata(['Disk' => ['sample' => 'Disk sample']]);
         $this->useCustomHistoryStore();
         config()->set('health.treat_skipped_as_failure', false);
 
         $day = now()->startOfDay();
         for ($run = 1; $run <= 13; $run++) {
-            // The two oldest runs tie at the chart boundary.
             $time = $day->copy()->addMinutes(max(2, $run));
             $batch = sprintf('00000000-0000-0000-0000-%012d', $run);
             foreach (['Database' => 'ok', 'Disk' => $run % 2 ? 'warning' : 'ok', 'Queue' => 'skipped'] as $name => $status) {
@@ -127,7 +155,6 @@ class HealthOverviewWidgetTest extends TestCase
             }
         }
 
-        // One run spans more than twelve timestamps. An older check still belongs to run two.
         $row = DemoHistoryItem::query()->where('batch', $batch)->where('status', 'ok')->firstOrFail()->getAttributes();
         unset($row['history_key']);
         for ($minute = 14; $minute <= 26; $minute++) {
@@ -140,7 +167,7 @@ class HealthOverviewWidgetTest extends TestCase
 
         DB::enableQueryLog();
         $chart = Livewire::test(HealthOverviewWidget::class);
-        $aggregate = collect(DB::getQueryLog())->first(fn (array $query): bool => str_contains($query['query'], 'AS attention_count'));
+        $aggregate = collect(DB::getQueryLog())->first(fn (array $query): bool => count($query['bindings']) === 12 && in_array($row['batch'], $query['bindings'], true));
         self::assertNotNull($aggregate);
         self::assertContains($row['batch'], $aggregate['bindings']);
         self::assertNotContains('00000000-0000-0000-0000-000000000001', $aggregate['bindings']);
@@ -192,7 +219,7 @@ class HealthOverviewWidgetTest extends TestCase
             ->assertDontSee($message, false)->assertDontSee('private-token')->assertDontSee('private-cache');
         self::assertSame(1, substr_count($page->html(), 'class="filament-spatie-health health-check-details"'));
 
-        FilamentSpatieLaravelHealthPlugin::get()->checkMetadata([
+        FilamentHealthPlugin::get()->checkMetadata([
             'Queue' => ['pending' => 'Pending jobs', 'paused' => 'Paused', 'nested' => 'Nested metadata', 'absent' => 'Missing value'],
         ]);
         $page->call('$refresh')->assertSee('Pending jobs')->assertSee('Paused')->assertSeeText('false')
@@ -202,7 +229,12 @@ class HealthOverviewWidgetTest extends TestCase
     public function test_the_drawer_loads_only_the_selected_checks_last_ten_outcomes_on_demand(): void
     {
         $this->useCustomHistoryStore();
-        Schema::table('custom_health_history', fn (Blueprint $table) => $table->string('check_name')->collation('NOCASE')->change());
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("CREATE COLLATION health_nocase (provider = icu, locale = 'und-u-ks-level2', deterministic = false)");
+            DB::statement('ALTER TABLE custom_health_history ALTER COLUMN check_name TYPE varchar(255) COLLATE health_nocase');
+        } else {
+            Schema::table('custom_health_history', fn (Blueprint $table) => $table->string('check_name')->collation('NOCASE')->change());
+        }
 
         $day = now()->startOfDay();
         $diskRuns = [];
@@ -221,7 +253,7 @@ class HealthOverviewWidgetTest extends TestCase
             }
         }
 
-        FilamentSpatieLaravelHealthPlugin::get()->authorizeRunChecks(false);
+        FilamentHealthPlugin::get()->authorizeRunChecks(false);
         DB::enableQueryLog();
         $page = Livewire::test(OperationsHealthPage::class);
         $page->assertSee('Renamed disk')->assertSee('View details')->assertDontSee('Recent history');
@@ -247,7 +279,7 @@ class HealthOverviewWidgetTest extends TestCase
             ->assertSeeText('Saved run')->assertSeeText('Volume')->assertSee('View details')
             ->call('checkHistory', 'Disk')->assertReturned($checkRows);
 
-        FilamentSpatieLaravelHealthPlugin::get()->authorize(false);
+        FilamentHealthPlugin::get()->authorize(false);
         $page->call('checkHistory', 'Disk')->assertForbidden();
     }
 
@@ -312,7 +344,7 @@ class HealthOverviewWidgetTest extends TestCase
         $this->storeResults($results);
 
         $widget = Livewire::test(HealthOverviewWidget::class);
-        $widget->assertSeeInOrder(['Offsite backups', 'Failures', '<span class="health-group-count">3</span>', 'Redis connection', 'Connection refused', 'Database', 'Disk space', '86% used'], false)
+        $widget->assertSeeInOrder(['Failures', '<span class="health-group-count">3</span>', 'Redis connection', 'Connection refused', 'Database', 'Offsite backups', 'Disk space', '86% used'], false)
             ->assertSee('Background queue')->assertSee('health-group-disclosure')
             ->assertSee('wire:poll.visible.60s', false);
 
@@ -330,7 +362,7 @@ class HealthOverviewWidgetTest extends TestCase
 
     public function test_unauthorized_users_cannot_read_the_widget(): void
     {
-        FilamentSpatieLaravelHealthPlugin::get()->authorize(false);
+        FilamentHealthPlugin::get()->authorize(false);
         $store = $this->createMock(ResultStore::class);
         $store->expects(self::never())->method('latestResults');
         app()->instance(ResultStore::class, $store);
@@ -344,7 +376,7 @@ class HealthOverviewWidgetTest extends TestCase
     public function test_read_only_users_can_view_results_but_cannot_trigger_a_run(): void
     {
         $this->storeResults((new StoredCheckResults)->addCheck(new StoredCheckResult('Disk', status: 'warning')));
-        FilamentSpatieLaravelHealthPlugin::get()->authorizeRunChecks(false);
+        FilamentHealthPlugin::get()->authorizeRunChecks(false);
         $kernel = $this->createMock(Kernel::class);
         $kernel->expects(self::never())->method('call');
         Artisan::swap($kernel);
@@ -357,7 +389,7 @@ class HealthOverviewWidgetTest extends TestCase
     public function test_an_operator_can_run_checks_and_permission_is_rechecked_after_render(): void
     {
         $this->storeResults(null);
-        $plugin = FilamentSpatieLaravelHealthPlugin::get()->authorizeRunChecks(fn (): bool => true);
+        $plugin = FilamentHealthPlugin::get()->authorizeRunChecks(fn (): bool => true);
         $kernel = $this->createMock(Kernel::class);
         $kernel->expects(self::once())->method('call')->with(RunHealthChecksCommand::class)->willReturn(0);
         Artisan::swap($kernel);
@@ -377,7 +409,7 @@ class HealthOverviewWidgetTest extends TestCase
                 return false;
             }
         };
-        FilamentSpatieLaravelHealthPlugin::get()->usingPage($page::class);
+        FilamentHealthPlugin::get()->usingPage($page::class);
 
         self::assertFalse(HealthOverviewWidget::canView());
     }

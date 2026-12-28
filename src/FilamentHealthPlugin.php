@@ -1,21 +1,24 @@
 <?php
 
-namespace ShuvroRoy\FilamentSpatieLaravelHealth;
+namespace Dissnik\FilamentHealth;
 
 use Closure;
+use Dissnik\FilamentHealth\Pages\HealthCheckResults;
+use Dissnik\FilamentHealth\Support\HealthCard;
+use Dissnik\FilamentHealth\Widgets\HealthOverviewWidget;
 use Filament\Contracts\Plugin;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Support\Assets\Css;
 use Filament\Support\Concerns\EvaluatesClosures;
+use Illuminate\Support\Collection;
 use LogicException;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Pages\HealthCheckResults;
-use ShuvroRoy\FilamentSpatieLaravelHealth\Widgets\HealthOverviewWidget;
 use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResult;
+use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResults;
 use UnitEnum;
 
 /** @phpstan-consistent-constructor */
-class FilamentSpatieLaravelHealthPlugin implements Plugin
+class FilamentHealthPlugin implements Plugin
 {
     use EvaluatesClosures;
 
@@ -27,6 +30,9 @@ class FilamentSpatieLaravelHealthPlugin implements Plugin
 
     /** @var array<string, array<string, string>> */
     protected array $checkMetadata = [];
+
+    /** @var array<string, array{label: string, icon: string, checks: list<string>}> */
+    private array $groups = [];
 
     protected bool $navigationGroupSet = false;
 
@@ -47,17 +53,14 @@ class FilamentSpatieLaravelHealthPlugin implements Plugin
             ->pages([$this->getPage()])
             ->assets([
                 Css::make('filament-spatie-health-styles', __DIR__ . '/../resources/dist/plugin.css'),
-            ], package: 'shuvroroy/filament-spatie-laravel-health');
+            ], package: 'dissnik/filament-health');
 
         if ($this->hasDashboardWidget) {
             $panel->widgets([HealthOverviewWidget::class]);
         }
     }
 
-    public function boot(Panel $panel): void
-    {
-        //
-    }
+    public function boot(Panel $panel): void {}
 
     public function dashboardWidget(bool $enabled = true): static
     {
@@ -66,7 +69,7 @@ class FilamentSpatieLaravelHealthPlugin implements Plugin
         return $this;
     }
 
-    /** @param array<string, array<string, string>> $fields Metadata keys and display labels, indexed by check name. */
+    /** @param array<string, array<string, string>> $fields */
     public function checkMetadata(array $fields): static
     {
         $this->checkMetadata = $fields;
@@ -88,6 +91,47 @@ class FilamentSpatieLaravelHealthPlugin implements Plugin
         }
 
         return $fields;
+    }
+
+    /** @param non-empty-list<string> $checks */
+    public function group(string $label, string $icon, array $checks): static
+    {
+        foreach ($checks as $name) {
+            if (isset($this->groups[$name])) {
+                throw new LogicException("Check [$name] already belongs to a group.");
+            }
+            $this->groups[$name] = compact('label', 'icon', 'checks');
+        }
+
+        return $this;
+    }
+
+    /** @return Collection<int, HealthCard> */
+    public function cards(?StoredCheckResults $results): Collection
+    {
+        $cards = [];
+        if ($results === null) {
+            return new Collection;
+        }
+        foreach ($results->storedCheckResults as $result) {
+            $group = $this->groups[$result->name] ?? null;
+            if ($group === null) {
+                $cards[] = new HealthCard($result->name, HealthCard::label($result), null, [$result]);
+
+                continue;
+            }
+
+            $key = 'group-' . $group['checks'][0];
+            if (! isset($cards[$key])) {
+                $members = $results->storedCheckResults
+                    ->whereInStrict('name', $group['checks'])
+                    ->sortBy(fn (StoredCheckResult $check): int => (int) array_search($check->name, $group['checks'], true))
+                    ->values()->all();
+                $cards[$key] = new HealthCard($key, $group['label'], $group['icon'], $members);
+            }
+        }
+
+        return new Collection(array_values($cards));
     }
 
     public function authorize(bool | Closure $callback = true): static

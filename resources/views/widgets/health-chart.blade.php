@@ -43,7 +43,7 @@
             <ul class="health-chart-legend">
                 @foreach ($statusCounts as $status => $count)
                     <li><i data-severity="{{ $status }}" aria-hidden="true"></i>
-                        {{ trans_choice('filament-spatie-health::health.status_counts.' . (in_array($status, ['ok', 'warning', 'failed', 'crashed', 'skipped'], true) ? $status : 'other'), $count) }}
+                        {{ trans_choice('filament-spatie-health::health.status_counts.' . (in_array($status, ['ok', 'warning', 'failed', 'crashed', 'skipped', 'maintenance'], true) ? $status : 'other'), $count) }}
                     </li>
                 @endforeach
             </ul>
