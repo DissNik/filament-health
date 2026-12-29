@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'max_cvss' => 'Max CVSS',
     'findings' => ':count vulnerability found|:count vulnerabilities found|{0} No vulnerabilities found',
     'updates' => ':count update available|:count updates available|{0} No updates available',
     'audit_failed' => 'Could not check for vulnerabilities',

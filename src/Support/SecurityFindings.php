@@ -6,7 +6,7 @@ use Spatie\Health\Checks\Result;
 
 final class SecurityFindings
 {
-    /** @param list<array{severity: ?string, message: string}> $findings */
+    /** @param list<array{severity: ?string, cvss?: ?float, message: string}> $findings */
     public static function result(Result $result, array $findings, string $prefix = ''): Result
     {
         $summary = $prefix . trans_choice('filament-spatie-health::checks.findings', count($findings));
@@ -17,6 +17,7 @@ final class SecurityFindings
 
         $messages = [];
         $critical = false;
+        $scores = [];
         foreach ($findings as $finding) {
             $severity = strtolower($finding['severity'] ?? '');
             $critical = $critical || in_array($severity, ['high', 'critical'], true);
@@ -25,9 +26,17 @@ final class SecurityFindings
                 'medium', 'moderate' => 'medium',
                 default => 'unknown',
             };
-            $messages[] = __('filament-spatie-health::checks.severity.' . $level) . ' · ' . $finding['message'];
+            $label = __('filament-spatie-health::checks.severity.' . $level);
+            if (isset($finding['cvss'])) {
+                $scores[] = $finding['cvss'];
+                $label .= ' · CVSS ' . number_format($finding['cvss'], 1) . '/10';
+            }
+            $messages[] = $label . ' · ' . $finding['message'];
         }
 
+        if ($scores !== []) {
+            $result->appendMeta(['cvss_max' => max($scores)]);
+        }
         $result->shortSummary($summary);
         $message = implode("\n", $messages);
 

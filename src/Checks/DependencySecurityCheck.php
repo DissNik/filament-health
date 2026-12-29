@@ -2,6 +2,7 @@
 
 namespace Dissnik\FilamentHealth\Checks;
 
+use Dissnik\FilamentHealth\Support\Cvss;
 use Dissnik\FilamentHealth\Support\SecurityFindings;
 use Exception;
 use Illuminate\Support\Facades\Validator;
@@ -45,11 +46,12 @@ class DependencySecurityCheck extends Check
 
         return SecurityFindings::result($result, array_map(static fn (array $finding): array => [
             'severity' => $finding['package']['severity'] ?? null,
+            'cvss' => $finding['package']['cvss'] ?? null,
             'message' => $finding['message'],
         ], $findings));
     }
 
-    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string}}> */
+    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string,cvss?:float}}> */
     private function composerFindings(): array
     {
         $report = app(DependencyReports::class)->composer();
@@ -63,13 +65,18 @@ class DependencySecurityCheck extends Check
             'advisories.*.*.link' => 'required|string',
         ])->validate();
         /** @var array{advisories: array<string, list<array{title: string, advisoryId: string, cve?: ?string, link: string, severity?:string}>>} $report */
+        $cvss = new Cvss;
         $findings = [];
         foreach ($report['advisories'] as $package => $advisories) {
             foreach ($advisories as $advisory) {
+                $score = $cvss->dependency($advisory, $advisory['link']);
                 $id = $advisory['cve'] ?? $advisory['advisoryId'];
                 $findings[] = [
                     'message' => $package . ' — ' . $id . ' — ' . $advisory['title'] . ' — ' . $advisory['link'],
-                    'package' => ['name' => $package, 'advisory' => $id, 'severity' => $advisory['severity'] ?? null],
+                    'package' => [
+                        'name' => $package, 'advisory' => $id, 'severity' => $advisory['severity'] ?? null,
+                        ...($score !== null ? ['cvss' => $score] : []),
+                    ],
                 ];
             }
         }
@@ -77,7 +84,7 @@ class DependencySecurityCheck extends Check
         return $findings;
     }
 
-    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string}}> */
+    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string,cvss?:float}}> */
     private function npmFindings(): array
     {
         $report = app(DependencyReports::class)->npmAudit();
@@ -93,6 +100,7 @@ class DependencySecurityCheck extends Check
             }],
         ])->validate();
         /** @var array{vulnerabilities: array<string, array{severity?: ?string, via: list<string|array{title: string, url: string, severity?:string}>}>} $report */
+        $cvss = new Cvss;
         $findings = [];
         foreach ($report['vulnerabilities'] as $package => $vulnerability) {
             foreach ($vulnerability['via'] as $advisory) {
@@ -105,10 +113,14 @@ class DependencySecurityCheck extends Check
                     continue;
                 }
 
+                $score = $cvss->dependency($advisory, $advisory['url']);
                 preg_match('~/(GHSA-[a-zA-Z0-9-]+)/*$~D', $advisory['url'], $matches);
                 $findings[] = [
                     'message' => $package . ' — ' . $advisory['title'] . ' — ' . $advisory['url'],
-                    'package' => ['name' => $package, 'advisory' => $matches[1] ?? null, 'severity' => $advisory['severity'] ?? $vulnerability['severity'] ?? null],
+                    'package' => [
+                        'name' => $package, 'advisory' => $matches[1] ?? null, 'severity' => $advisory['severity'] ?? $vulnerability['severity'] ?? null,
+                        ...($score !== null ? ['cvss' => $score] : []),
+                    ],
                 ];
             }
         }

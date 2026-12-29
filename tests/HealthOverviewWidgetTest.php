@@ -104,6 +104,23 @@ class HealthOverviewWidgetTest extends TestCase
             ->set('needsAttention', false)->assertSeeText('Cache');
     }
 
+    public function test_saved_audit_shows_the_maximum_on_both_cards_and_individual_scores_in_details(): void
+    {
+        app()->setLocale('ru');
+        $results = new StoredCheckResults;
+        $results->addCheck(new StoredCheckResult(
+            'ComposerSecurity',
+            notificationMessage: 'Высокий · CVSS 8.1/10 · nette/php-generator',
+            status: 'failed',
+            meta: ['finding_count' => 2, 'cvss_max' => 8.1]
+        ));
+        $this->storeResults($results);
+
+        Livewire::test(HealthOverviewWidget::class)->assertSee('Обнаружено 2 уязвимости · Макс. CVSS 8.1/10');
+        Livewire::test(OperationsHealthPage::class)->assertSee('Обнаружено 2 уязвимости · Макс. CVSS 8.1/10')
+            ->assertSee('Высокий · CVSS 8.1/10 · nette/php-generator');
+    }
+
     public function test_grouped_cards_share_one_outcome_with_the_dashboard_and_keep_all_details(): void
     {
         app()->setLocale('ru');

@@ -3,6 +3,7 @@
 namespace Dissnik\FilamentHealth\Checks;
 
 use Composer\Semver\Semver;
+use Dissnik\FilamentHealth\Support\Cvss;
 use Dissnik\FilamentHealth\Support\SecurityFindings;
 use Exception;
 use Generator;
@@ -37,6 +38,7 @@ class PhpRuntimeSecurityCheck extends Check
                     $id = trim($advisory['cve_id'] ?? '') ?: $advisory['ghsa_id'];
                     $fix = trim($range['patched_versions'] ?? '');
                     $findings[$id] = [
+                        'cvss' => Cvss::score($advisory),
                         'severity' => $advisory['severity'] ?? null,
                         'message' => $fix === '' || $fix === 'None' ? $id : __('filament-spatie-health::checks.fixed', ['id' => $id, 'version' => $fix]),
                     ];
@@ -67,6 +69,8 @@ class PhpRuntimeSecurityCheck extends Check
             /** @var array{advisories: list<array{ghsa_id: string, severity?: ?string, cve_id?: ?string, withdrawn_at?: ?string, vulnerabilities: list<array{vulnerable_version_range: string, patched_versions?: ?string}>}>} $page */
             $page = Validator::make(['advisories' => $response->json()], [
                 'advisories' => 'required|list',
+                'advisories.*.cvss' => 'nullable',
+                'advisories.*.cvss_severities' => 'nullable',
                 'advisories.*.ghsa_id' => 'required|string',
                 'advisories.*.severity' => 'nullable|string',
                 'advisories.*.cve_id' => 'nullable|string',
