@@ -4,6 +4,7 @@ namespace Dissnik\FilamentHealth\Pages;
 
 use Carbon\Carbon;
 use Dissnik\FilamentHealth\FilamentHealthPlugin;
+use Dissnik\FilamentHealth\History\HistoryStore;
 use Dissnik\FilamentHealth\Pages\Concerns\HasSelectedHealthRun;
 use Dissnik\FilamentHealth\Support\ChecksNeedingAttention;
 use Dissnik\FilamentHealth\Support\Deployment;
@@ -22,6 +23,7 @@ use Spatie\Health\ResultStores\EloquentHealthResultStore;
 use Spatie\Health\ResultStores\ResultStore;
 use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResult;
 use Spatie\Health\ResultStores\StoredCheckResults\StoredCheckResults;
+use Throwable;
 use UnitEnum;
 
 class HealthCheckResults extends Page
@@ -95,6 +97,66 @@ class HealthCheckResults extends Page
         return FilamentHealthPlugin::get()->getNavigationLabel();
     }
 
+    public bool $showHistory = false;
+
+    public string $historyCheck = '';
+
+    public int $historyPage = 1;
+
+    public function showChecks(bool $attention): void
+    {
+        $this->needsAttention = $attention;
+        $this->showHistory = false;
+    }
+
+    public function updatedHistoryCheck(): void
+    {
+        $this->historyPage = 1;
+    }
+
+    /** @return array<string,mixed> */
+    private function history(?StoredCheckResults $results): array
+    {
+        $show = $this->run === null && HistoryStore::enabled();
+        $view = ['historyEnabled' => $show, 'historyOptions' => [], 'historyRows' => [], 'historyMore' => false, 'historyUnavailable' => false];
+        if (! $show || ! $this->showHistory) {
+            return $view;
+        }
+
+        abort_unless(static::canAccess() && FilamentHealthPlugin::get()->isAuthorized(), 403);
+
+        try {
+            $labels = [];
+            foreach ($results->storedCheckResults ?? [] as $check) {
+                $labels[$check->name] = HealthCard::label($check);
+            }
+            foreach (HistoryStore::query()->distinct()->orderBy('check_name')->pluck('check_name') as $name) {
+                if (is_string($name)) {
+                    $view['historyOptions'][$name] = $labels[$name] ?? $name;
+                }
+            }
+            if (! isset($view['historyOptions'][$this->historyCheck])) {
+                $latest = HistoryStore::changes()->orderByDesc('id')->value('check_name');
+                $this->historyCheck = is_string($latest) ? $latest : (string) array_key_first($view['historyOptions']);
+                $this->historyPage = 1;
+            }
+            $rows = HistoryStore::changes()->where('check_name', $this->historyCheck)->orderByDesc('id')
+                ->offset((max(1, $this->historyPage) - 1) * 10)->limit(11)->get();
+            $view['historyMore'] = $rows->count() > 10;
+            foreach ($rows->take(10) as $row) {
+                if (! is_string($row->payload)) {
+                    throw new \UnexpectedValueException('Invalid check data');
+                }
+                $row->payload = json_decode($row->payload, true, flags: JSON_THROW_ON_ERROR);
+                $view['historyRows'][] = $row;
+            }
+        } catch (Throwable) {
+            $view['historyUnavailable'] = true;
+        }
+
+        return $view;
+    }
+
     protected function getViewData(): array
     {
         /** @var ResultStore $store */
@@ -103,7 +165,7 @@ class HealthCheckResults extends Page
         $cards = FilamentHealthPlugin::get()->cards($checkResults);
         $attentionResults = ChecksNeedingAttention::from($cards);
 
-        return [
+        return $this->history($checkResults) + [
             'healthPlugin' => FilamentHealthPlugin::get(),
             'deployedAt' => Deployment::time(),
             'lastRanAt' => $checkResults ? Carbon::instance($checkResults->finishedAt) : null,

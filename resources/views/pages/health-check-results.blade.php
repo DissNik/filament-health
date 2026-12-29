@@ -24,14 +24,19 @@
             @endif
             <div class="health-results-toolbar">
                 <div class="health-filter-tabs" role="group" aria-label="{{ __('filament-spatie-health::health.pages.health_check_results.heading') }}">
-                    <button type="button" aria-pressed="{{ $needsAttention ? 'false' : 'true' }}" wire:click="$set('needsAttention', false)">
+                    <button type="button" aria-pressed="{{ !$showHistory && !$needsAttention ? 'true' : 'false' }}" wire:click="showChecks(false)">
                         {{ __('filament-spatie-health::health.all_checks') }}
                         <span>{{ $totalCount }}</span>
                     </button>
-                    <button type="button" aria-pressed="{{ $needsAttention ? 'true' : 'false' }}" wire:click="$set('needsAttention', true)">
+                    <button type="button" aria-pressed="{{ !$showHistory && $needsAttention ? 'true' : 'false' }}" wire:click="showChecks(true)">
                         {{ __('filament-spatie-health::health.needs_attention') }}
                         <span>{{ $attentionCount }}</span>
                     </button>
+                    @if ($historyEnabled)
+                        <button type="button" aria-pressed="{{ $showHistory ? 'true' : 'false' }}" wire:click="$set('showHistory', true)">
+                            {{ __('filament-spatie-health::journal.tab') }}
+                        </button>
+                    @endif
                 </div>
 
                 @if ($run !== null && $lastRanAt)
@@ -42,7 +47,9 @@
                 @endif
             </div>
 
-            @if ($visibleResults?->isNotEmpty())
+            @if ($historyEnabled && $showHistory)
+                @include('filament-spatie-health::pages.health-journal')
+            @elseif ($visibleResults?->isNotEmpty())
                 <ul class="health-result-grid">
                     @foreach ($visibleResults as $card)
                         @include('filament-spatie-health::pages.check-result-card')
