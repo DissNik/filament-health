@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Dissnik\FilamentHealth\FilamentHealthPlugin;
 use Dissnik\FilamentHealth\Pages\Concerns\HasSelectedHealthRun;
 use Dissnik\FilamentHealth\Support\ChecksNeedingAttention;
+use Dissnik\FilamentHealth\Support\Deployment;
 use Dissnik\FilamentHealth\Support\HealthCard;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -104,6 +105,7 @@ class HealthCheckResults extends Page
 
         return [
             'healthPlugin' => FilamentHealthPlugin::get(),
+            'deployedAt' => Deployment::time(),
             'lastRanAt' => $checkResults ? Carbon::instance($checkResults->finishedAt) : null,
             'checkResults' => $checkResults,
             'totalCount' => $cards->count(),

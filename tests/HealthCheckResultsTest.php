@@ -3,6 +3,7 @@
 namespace Dissnik\FilamentHealth\Tests;
 
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Dissnik\FilamentHealth\FilamentHealthPlugin;
 use Dissnik\FilamentHealth\Pages\HealthCheckResults;
 use Filament\Actions\Action;
@@ -72,6 +73,33 @@ class HealthCheckResultsTest extends TestCase
         $viewData = (new TestableHealthCheckResults)->viewData();
         self::assertSame($results, $viewData['checkResults']);
         self::assertEquals($finishedAt, $viewData['lastRanAt']);
+    }
+
+    public function test_deployment_belongs_to_the_active_release_and_does_not_depend_on_the_last_run(): void
+    {
+        $root = app()->basePath();
+        $release = sys_get_temp_dir() . '/health-' . bin2hex(random_bytes(6));
+        mkdir($release);
+        $page = new TestableHealthCheckResults;
+        $file = $release . '/DEPLOYED_AT';
+
+        try {
+            app()->setBasePath($release);
+            self::assertNull($page->viewData()['deployedAt']);
+            file_put_contents($file, 'invalid');
+            self::assertNull($page->viewData()['deployedAt']);
+            file_put_contents($file, '1700000000' . PHP_EOL);
+            $data = (new TestableHealthCheckResults)->viewData();
+            self::assertInstanceOf(CarbonImmutable::class, $data['deployedAt']);
+            self::assertSame(1700000000, $data['deployedAt']->getTimestamp());
+            self::assertNull($data['lastRanAt']);
+        } finally {
+            app()->setBasePath($root);
+            if (is_file($file)) {
+                unlink($file);
+            }
+            rmdir($release);
+        }
     }
 
     public function test_it_handles_a_result_store_with_no_previous_run(): void

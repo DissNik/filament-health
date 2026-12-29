@@ -2,6 +2,9 @@
 
 return [
 
+    'deployed_at' => 'Последнее обновление сайта',
+    'checked_at' => 'Последняя проверка',
+    'unknown_date' => 'Нет данных',
     'all_checks' => 'Все',
     'needs_attention' => 'С замечаниями',
     'none_need_attention' => 'Проверок с замечаниями нет.',

@@ -163,7 +163,14 @@
         border-inline-start: 1px solid var(--health-border);
         font-size: 0.75rem;
     }
-    .health-run-time[data-stale] svg { color: var(--health-warning); }
+    .health-dates {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem 2rem;
+        margin-block-end: 1.25rem;
+        dt { font-size: .8125rem; color: var(--health-muted); }
+        dd { margin: .125rem 0 0; font-size: .9375rem; font-weight: 600; }
+    }
     .health-result-grid {
         display: grid;
         grid-template-columns: minmax(0, 1fr);

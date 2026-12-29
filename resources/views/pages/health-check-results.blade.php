@@ -6,6 +6,22 @@
                 {{ __('filament-spatie-health::health.run_unavailable') }}
             </p>
         @else
+            @if ($run === null)
+                <dl class="health-dates">
+                    @foreach (['deployed_at' => $deployedAt, 'checked_at' => $lastRanAt] as $key => $date)
+                        <div>
+                            <dt>{{ __('filament-spatie-health::health.' . $key) }}</dt>
+                            <dd>
+                                @if ($date)
+                                    <time datetime="{{ $date->toIso8601String() }}">{{ $date->copy()->setTimezone(date_default_timezone_get())->isoFormat('D MMMM YYYY, HH:mm') }} {{ $date->copy()->setTimezone(date_default_timezone_get())->format('T') }}</time>
+                                @else
+                                    {{ __('filament-spatie-health::health.unknown_date') }}
+                                @endif
+                            </dd>
+                        </div>
+                    @endforeach
+                </dl>
+            @endif
             <div class="health-results-toolbar">
                 <div class="health-filter-tabs" role="group" aria-label="{{ __('filament-spatie-health::health.pages.health_check_results.heading') }}">
                     <button type="button" aria-pressed="{{ $needsAttention ? 'false' : 'true' }}" wire:click="$set('needsAttention', false)">
@@ -18,10 +34,10 @@
                     </button>
                 </div>
 
-                @if ($lastRanAt)
-                    <div class="health-run-time" @if ($run === null && $lastRanAt->diffInMinutes() > 5) data-stale @endif>
+                @if ($run !== null && $lastRanAt)
+                    <div class="health-run-time">
                         <x-filament::icon icon="heroicon-o-clock" aria-hidden="true" />
-                        <span>{{ __($run === null ? 'filament-spatie-health::health.latest_run' : 'filament-spatie-health::health.saved_run') }} · <time datetime="{{ $lastRanAt->toIso8601String() }}" title="{{ $lastRanAt->isoFormat('LLLL') }}">{{ $run === null ? $lastRanAt->diffForHumans() : $lastRanAt->isoFormat('LLL') }}</time></span>
+                        <span>{{ __('filament-spatie-health::health.saved_run') }} · <time datetime="{{ $lastRanAt->toIso8601String() }}" title="{{ $lastRanAt->isoFormat('LLLL') }}">{{ $lastRanAt->isoFormat('LLL') }}</time></span>
                     </div>
                 @endif
             </div>

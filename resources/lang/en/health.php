@@ -2,6 +2,9 @@
 
 return [
 
+    'deployed_at' => 'Last website deployment',
+    'checked_at' => 'Last health check',
+    'unknown_date' => 'Not available',
     'all_checks' => 'All checks',
     'needs_attention' => 'Needs attention',
     'none_need_attention' => 'No checks need attention.',
