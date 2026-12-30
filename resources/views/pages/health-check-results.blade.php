@@ -10,7 +10,13 @@
                 <dl class="health-dates">
                     @foreach (['deployed_at' => $deployedAt, 'checked_at' => $lastRanAt] as $key => $date)
                         <div>
-                            <dt>{{ __('filament-spatie-health::health.' . $key) }}</dt>
+                            <dt>
+                                <x-filament::icon
+                                    :icon="$key === 'deployed_at' ? 'heroicon-o-rocket-launch' : 'heroicon-o-clock'"
+                                    class="health-date-icon"
+                                />
+                                {{ __('filament-spatie-health::health.' . $key) }}
+                            </dt>
                             <dd>
                                 @if ($date)
                                     <time datetime="{{ $date->toIso8601String() }}">{{ $date->copy()->setTimezone(date_default_timezone_get())->isoFormat('D MMMM YYYY, HH:mm') }} {{ $date->copy()->setTimezone(date_default_timezone_get())->format('T') }}</time>

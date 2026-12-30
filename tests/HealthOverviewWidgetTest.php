@@ -104,6 +104,18 @@ class HealthOverviewWidgetTest extends TestCase
             ->set('needsAttention', false)->assertSeeText('Cache');
     }
 
+    public function test_the_deployment_and_check_dates_each_have_a_decorative_icon(): void
+    {
+        $this->storeResults(new StoredCheckResults(now()));
+
+        $html = Livewire::test(OperationsHealthPage::class)->html();
+        $dates = Str::between($html, '<dl class="health-dates">', '</dl>');
+        self::assertSame(2, substr_count($dates, 'health-date-icon'));
+        self::assertSame(2, substr_count($dates, 'aria-hidden="true"'));
+        self::assertStringContainsString(__('filament-spatie-health::health.deployed_at'), $dates);
+        self::assertStringContainsString(__('filament-spatie-health::health.checked_at'), $dates);
+    }
+
     public function test_saved_audit_shows_the_maximum_on_both_cards_and_individual_scores_in_details(): void
     {
         app()->setLocale('ru');

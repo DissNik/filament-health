@@ -168,6 +168,19 @@
         flex-wrap: wrap;
         gap: 1rem 2rem;
         margin-block-end: 1.25rem;
+        > div {
+            position: relative;
+            min-width: 0;
+            padding-inline-start: 2rem;
+        }
+        .health-date-icon {
+            position: absolute;
+            inset-inline-start: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 1.375rem;
+            height: 1.375rem;
+        }
         dt { font-size: .8125rem; color: var(--health-muted); }
         dd { margin: .125rem 0 0; font-size: .9375rem; font-weight: 600; }
     }
