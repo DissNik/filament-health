@@ -60,7 +60,7 @@ class CvssTest extends TestCase
         self::assertStringContainsString('Высокий · CVSS 8.1/10 · nette/php-generator — PKSA-x6zg-wxpr-hcw1', $result->notificationMessage);
         self::assertSame(8.1, data_get($result->meta, 'packages.0.cvss'));
         self::assertSame('v4.2.5', data_get($result->meta, 'packages.0.version'));
-        self::assertSame(['Обнаружена 1 уязвимость · CVSS 8.1/10'], $this->card('ComposerSecurity', $result)->messages);
+        self::assertSame(['Обнаружена 1 уязвимость'], $this->card('ComposerSecurity', $result)->messages);
         self::assertSame($result->meta, $check->run()->meta);
         Http::assertSentCount(1);
     }
@@ -118,7 +118,7 @@ class CvssTest extends TestCase
         self::assertSame(['1 vulnerability found'], $this->card('ComposerSecurity', $result)->messages);
     }
 
-    public function test_npm_uses_individual_audit_scores_and_the_highest_known_score_in_the_preview(): void
+    public function test_npm_uses_individual_audit_scores_and_only_counts_findings_in_the_preview(): void
     {
         $reports = $this->createStub(DependencyReports::class);
         $reports->method('npmAudit')->willReturn(['auditReportVersion' => 2, 'vulnerabilities' => [
@@ -135,7 +135,7 @@ class CvssTest extends TestCase
         $result = DependencySecurityCheck::new()->npm()->run();
 
         self::assertSame('warning', $result->status->value);
-        self::assertSame(['5 vulnerabilities found · Max CVSS 7.0/10'], $this->card('NpmSecurity', $result)->messages);
+        self::assertSame(['5 vulnerabilities found'], $this->card('NpmSecurity', $result)->messages);
         self::assertSame(6.5, data_get($result->meta, 'packages.0.cvss'));
         self::assertStringContainsString('Medium · CVSS 7.0/10 · lib — Second', $result->notificationMessage);
         self::assertSame(2, substr_count($result->notificationMessage, 'CVSS'));

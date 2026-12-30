@@ -116,7 +116,7 @@ class HealthOverviewWidgetTest extends TestCase
         self::assertStringContainsString(__('filament-spatie-health::health.checked_at'), $dates);
     }
 
-    public function test_saved_audit_shows_the_maximum_on_both_cards_and_individual_scores_in_details(): void
+    public function test_saved_audit_shows_scores_only_in_the_details(): void
     {
         app()->setLocale('ru');
         $results = new StoredCheckResults;
@@ -128,8 +128,8 @@ class HealthOverviewWidgetTest extends TestCase
         ));
         $this->storeResults($results);
 
-        Livewire::test(HealthOverviewWidget::class)->assertSee('Обнаружено 2 уязвимости · Макс. CVSS 8.1/10');
-        Livewire::test(OperationsHealthPage::class)->assertSee('Обнаружено 2 уязвимости · Макс. CVSS 8.1/10')
+        Livewire::test(HealthOverviewWidget::class)->assertSee('Обнаружено 2 уязвимости')->assertDontSee('Макс. CVSS');
+        Livewire::test(OperationsHealthPage::class)->assertSee('Обнаружено 2 уязвимости')->assertDontSee('Макс. CVSS')
             ->assertSee('Высокий · CVSS 8.1/10 · nette/php-generator');
     }
 

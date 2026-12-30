@@ -112,6 +112,9 @@ final readonly class HealthCard
 
         if (is_int($meta['finding_count'] ?? null)) {
             $summary = trans_choice($prefix . 'findings', $meta['finding_count']);
+            if (in_array($check->name, ['ComposerSecurity', 'NpmSecurity', 'DependencySecurity'], true)) {
+                return $summary;
+            }
             $score = Cvss::number($meta['cvss_max'] ?? null);
             if ($meta['finding_count'] > 0 && $score !== null) {
                 $label = $meta['finding_count'] === 1 ? 'CVSS' : __($prefix . 'max_cvss');
@@ -124,9 +127,6 @@ final readonly class HealthCard
                 if (preg_match('/^PHP [^ ]+ \([^)]+\)/', $message, $runtime)) {
                     return $runtime[0] . ' · ' . $summary;
                 }
-            }
-            if (in_array($check->name, ['ComposerSecurity', 'NpmSecurity', 'DependencySecurity'], true)) {
-                return $summary;
             }
         }
 
