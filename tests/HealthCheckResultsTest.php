@@ -77,6 +77,9 @@ class HealthCheckResultsTest extends TestCase
 
     public function test_deployment_belongs_to_the_active_release_and_does_not_depend_on_the_last_run(): void
     {
+        $store = $this->createStub(ResultStore::class);
+        $store->method('latestResults')->willReturn(null);
+        app()->instance(ResultStore::class, $store);
         $root = app()->basePath();
         $release = sys_get_temp_dir() . '/health-' . bin2hex(random_bytes(6));
         mkdir($release);
