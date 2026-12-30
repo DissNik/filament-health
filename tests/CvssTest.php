@@ -59,6 +59,8 @@ class CvssTest extends TestCase
         self::assertSame('failed', $result->status->value);
         self::assertStringContainsString('Высокий · CVSS 8.1/10 · nette/php-generator — PKSA-x6zg-wxpr-hcw1', $result->notificationMessage);
         self::assertSame(8.1, data_get($result->meta, 'packages.0.cvss'));
+        self::assertSame('Generator advisory', data_get($result->meta, 'packages.0.title'));
+        self::assertSame(self::LINK, data_get($result->meta, 'packages.0.url'));
         self::assertSame('v4.2.5', data_get($result->meta, 'packages.0.version'));
         self::assertSame(['Обнаружена 1 уязвимость'], $this->card('ComposerSecurity', $result)->messages);
         self::assertSame($result->meta, $check->run()->meta);
@@ -136,6 +138,8 @@ class CvssTest extends TestCase
 
         self::assertSame('warning', $result->status->value);
         self::assertSame(['5 vulnerabilities found'], $this->card('NpmSecurity', $result)->messages);
+        self::assertSame('First', data_get($result->meta, 'packages.0.title'));
+        self::assertSame('https://github.com/advisories/' . self::GHSA, data_get($result->meta, 'packages.0.url'));
         self::assertSame(6.5, data_get($result->meta, 'packages.0.cvss'));
         self::assertStringContainsString('Medium · CVSS 7.0/10 · lib — Second', $result->notificationMessage);
         self::assertSame(2, substr_count($result->notificationMessage, 'CVSS'));

@@ -6,6 +6,17 @@ use Spatie\Health\Checks\Result;
 
 final class SecurityFindings
 {
+    public static function level(string $severity): string
+    {
+        $severity = strtolower($severity);
+
+        return match ($severity) {
+            'low', 'high', 'critical' => $severity,
+            'medium', 'moderate' => 'medium',
+            default => 'unknown',
+        };
+    }
+
     /** @param list<array{severity: ?string, cvss?: ?float, message: string}> $findings */
     public static function result(Result $result, array $findings, string $prefix = ''): Result
     {
@@ -19,13 +30,8 @@ final class SecurityFindings
         $critical = false;
         $scores = [];
         foreach ($findings as $finding) {
-            $severity = strtolower($finding['severity'] ?? '');
-            $critical = $critical || in_array($severity, ['high', 'critical'], true);
-            $level = match ($severity) {
-                'low', 'high', 'critical' => $severity,
-                'medium', 'moderate' => 'medium',
-                default => 'unknown',
-            };
+            $level = self::level($finding['severity'] ?? '');
+            $critical = $critical || in_array($level, ['high', 'critical'], true);
             $label = __('filament-spatie-health::checks.severity.' . $level);
             if (isset($finding['cvss'])) {
                 $scores[] = $finding['cvss'];

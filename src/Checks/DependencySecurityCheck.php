@@ -51,7 +51,7 @@ class DependencySecurityCheck extends Check
         ], $findings));
     }
 
-    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string,cvss?:float}}> */
+    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string,cvss?:float,title?:string,url?:string}}> */
     private function composerFindings(): array
     {
         $report = app(DependencyReports::class)->composer();
@@ -75,6 +75,7 @@ class DependencySecurityCheck extends Check
                     'message' => $package . ' — ' . $id . ' — ' . $advisory['title'] . ' — ' . $advisory['link'],
                     'package' => [
                         'name' => $package, 'advisory' => $id, 'severity' => $advisory['severity'] ?? null,
+                        'title' => $advisory['title'], 'url' => $advisory['link'],
                         ...($score !== null ? ['cvss' => $score] : []),
                     ],
                 ];
@@ -84,7 +85,7 @@ class DependencySecurityCheck extends Check
         return $findings;
     }
 
-    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string,cvss?:float}}> */
+    /** @return list<array{message:string,package:array{name:string,advisory?:?string,severity?:?string,via?:string,cvss?:float,title?:string,url?:string}}> */
     private function npmFindings(): array
     {
         $report = app(DependencyReports::class)->npmAudit();
@@ -119,6 +120,7 @@ class DependencySecurityCheck extends Check
                     'message' => $package . ' — ' . $advisory['title'] . ' — ' . $advisory['url'],
                     'package' => [
                         'name' => $package, 'advisory' => $matches[1] ?? null, 'severity' => $advisory['severity'] ?? $vulnerability['severity'] ?? null,
+                        'title' => $advisory['title'], 'url' => $advisory['url'],
                         ...($score !== null ? ['cvss' => $score] : []),
                     ],
                 ];

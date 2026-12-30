@@ -133,6 +133,92 @@ class HealthOverviewWidgetTest extends TestCase
             ->assertSee('Высокий · CVSS 8.1/10 · nette/php-generator');
     }
 
+    public function test_saved_package_details_keep_each_advisory_and_version_pair_together(): void
+    {
+        app()->setLocale('ru');
+        FilamentHealthPlugin::get()->group('Пакеты Composer', 'heroicon-o-cube', ['ComposerSecurity', 'ComposerUpdates']);
+        $results = new StoredCheckResults(now());
+        $results->addCheck(new StoredCheckResult(
+            'ComposerSecurity',
+            'Уязвимости Composer',
+            notificationMessage: "Высокий · CVSS 8.1/10 · nette/php-generator — PKSA-first — Generator — unsafe input — https://github.com/advisories/GHSA-test\n"
+                . "Средний · openspout/openspout — PKSA-second — First reader issue — https://example.org/second\n"
+                . 'Средний · CVSS 5.3/10 · openspout/openspout — PKSA-third — Second reader issue — https://example.org/third',
+            status: 'failed',
+            meta: ['finding_count' => 3, 'cvss_max' => 8.1, 'packages' => [
+                ['name' => 'nette/php-generator', 'version' => 'v4.2.6', 'advisory' => 'PKSA-first', 'severity' => 'high', 'cvss' => 8.1],
+                ['name' => 'openspout/openspout', 'advisory' => 'PKSA-second', 'severity' => 'moderate'],
+                ['name' => 'openspout/openspout', 'advisory' => 'PKSA-third', 'severity' => 'medium', 'cvss' => 5.3],
+            ]]
+        ));
+        $results->addCheck(new StoredCheckResult(
+            'ComposerUpdates',
+            'Обновления Composer',
+            status: 'warning',
+            meta: ['package_count' => 1, 'packages' => [
+                ['name' => 'demo/blocked', 'version' => '1.0', 'blocked' => true],
+                ['name' => 'nette/php-generator', 'version' => 'v4.2.6', 'latest' => 'v4.2.7'],
+            ]]
+        ));
+        $this->storeResults($results);
+
+        $page = Livewire::test(OperationsHealthPage::class);
+        $page->assertSeeInOrder(['Уязвимости Composer', 'Критично: 3', 'nette/php-generator', 'v4.2.6', 'Высокий', 'CVSS 8.1/10', 'PKSA-first', 'Generator — unsafe input',
+            'PKSA-second', 'First reader issue', 'CVSS 5.3/10', 'PKSA-third', 'Second reader issue',
+            'Обновления Composer', 'Предупреждений: 2', 'demo/blocked', 'нет совместимой версии', 'nette/php-generator', 'v4.2.6', 'v4.2.7'])
+            ->assertSee('href="https://example.org/second"', false)
+            ->assertDontSeeText('https://example.org/second');
+        self::assertSame(5, substr_count($page->html(), 'class="health-package-row"'));
+        self::assertSame(2, substr_count($page->html(), 'CVSS '));
+    }
+
+    public function test_npm_details_escape_titles_and_handle_transitive_findings_without_links(): void
+    {
+        $results = new StoredCheckResults(now());
+        $results->addCheck(new StoredCheckResult('NpmSecurity', status: 'warning', meta: ['finding_count' => 2, 'packages' => [
+            ['name' => '@scope/library', 'title' => '<em>Advisory</em>', 'url' => 'javascript:alert(1)', 'severity' => 'moderate'],
+            ['name' => 'other', 'severity' => 'low', 'via' => 'transitive'],
+        ]]));
+        $this->storeResults($results);
+
+        Livewire::test(OperationsHealthPage::class)->assertSeeInOrder(['@scope/library', 'Medium', '<em>Advisory</em>', 'other', 'Low', 'transitive'])
+            ->assertDontSee('javascript:', false)->assertDontSee('<em>Advisory</em>', false)->assertDontSee('CVSS');
+    }
+
+    public function test_saved_npm_details_link_the_advisory_and_show_available_versions(): void
+    {
+        $results = new StoredCheckResults(now());
+        $results->addCheck(new StoredCheckResult(
+            'NpmSecurity',
+            notificationMessage: 'High · lib — Advisory title — https://github.com/advisories/GHSA-test',
+            status: 'failed',
+            meta: ['finding_count' => 1, 'packages' => [
+                ['name' => 'lib', 'advisory' => 'GHSA-test', 'severity' => 'high'],
+            ]]
+        ));
+        $results->addCheck(new StoredCheckResult('NpmUpdates', status: 'warning', meta: ['version_count' => 1, 'packages' => [
+            ['name' => 'lib', 'version' => '1.0', 'latest' => '1.1'],
+        ]]));
+        $this->storeResults($results);
+
+        Livewire::test(OperationsHealthPage::class)->assertSee('href="https://github.com/advisories/GHSA-test"', false)
+            ->assertSeeInOrder(['GHSA-test', 'Advisory title', '1 maintenance', 'lib', '1.0', '1.1']);
+    }
+
+    public function test_incomplete_package_lists_keep_the_full_original_message(): void
+    {
+        $results = new StoredCheckResults(now());
+        $results->addCheck(new StoredCheckResult(
+            'ComposerSecurity',
+            notificationMessage: "First\nSecond",
+            status: 'failed',
+            meta: ['finding_count' => 2, 'packages' => [['name' => 'demo/only-one']]]
+        ));
+        $this->storeResults($results);
+
+        Livewire::test(OperationsHealthPage::class)->assertSee("First\nSecond")->assertDontSee('health-package-row');
+    }
+
     public function test_grouped_cards_share_one_outcome_with_the_dashboard_and_keep_all_details(): void
     {
         app()->setLocale('ru');

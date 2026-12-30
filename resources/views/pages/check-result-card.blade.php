@@ -3,7 +3,8 @@
     $grouped = $card->icon !== null;
     $first = $card->checks[0];
     $message = \Dissnik\FilamentHealth\Support\HealthCard::message($first);
-    $hasDetails = $hasCheckHistory || $grouped || $healthPlugin->getCheckMetadata($first) !== []
+    $firstRows = \Dissnik\FilamentHealth\Support\PackageRow::forCheck($first);
+    $hasDetails = $hasCheckHistory || $grouped || $firstRows !== [] || $healthPlugin->getCheckMetadata($first) !== []
         || (filled($message) && $card->messages[0] !== $message && (filled($first->notificationMessage) || strlen($message) > 160))
         || (filled($first->shortSummary) && $first->shortSummary !== $message && strcasecmp($first->shortSummary, $first->status) !== 0);
 @endphp
@@ -60,20 +61,25 @@
                             $message = \Dissnik\FilamentHealth\Support\HealthCard::message($result);
                             $summary = $result->shortSummary;
                             $hasAdditionalSummary = filled($summary) && $summary !== $message && strcasecmp($summary, $result->status) !== 0;
+                            $rows = $loop->first ? $firstRows : \Dissnik\FilamentHealth\Support\PackageRow::forCheck($result);
                             $metadata = $healthPlugin->getCheckMetadata($result);
                         @endphp
-                        @if ($grouped)
-                            <h3>{{ \Dissnik\FilamentHealth\Support\HealthCard::label($result) }}</h3>
+                        @if ($rows !== [])
+                            @include('filament-spatie-health::pages.package-details')
+                        @else
+                            @if ($grouped)
+                                <h3>{{ \Dissnik\FilamentHealth\Support\HealthCard::label($result) }}</h3>
+                            @endif
+                            <div class="health-details-result" data-severity="{{ $status }}">
+                                <x-filament-spatie-health::status-badge :status="$status" />
+                                @if ($hasAdditionalSummary)
+                                    <strong>{{ $summary }}</strong>
+                                @endif
+                                @if (filled($message))
+                                    <p>{{ $message }}</p>
+                                @endif
+                            </div>
                         @endif
-                        <div class="health-details-result" data-severity="{{ $status }}">
-                            <x-filament-spatie-health::status-badge :status="$status" />
-                            @if ($hasAdditionalSummary)
-                                <strong>{{ $summary }}</strong>
-                            @endif
-                            @if (filled($message))
-                                <p>{{ $message }}</p>
-                            @endif
-                        </div>
                         @if ($metadata !== [])
                             <section>
                                 <h3>{{ __('filament-spatie-health::health.recorded_values') }}</h3>

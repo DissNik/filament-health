@@ -248,6 +248,74 @@
     font-size: 0.875rem;
     line-height: 1.55;
 }
+.health-check-details .health-packages {
+    min-inline-size: 0;
+    .health-package-heading, .health-package-name, .health-package-risk {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .35rem .75rem;
+    }
+    .health-package-heading {
+        margin-block-end: .75rem;
+        h3 { margin: 0; font-size: .9375rem; }
+    }
+    .health-package-list {
+        list-style: none;
+        margin: 0;
+        padding-inline: .9375rem;
+        border: 1px solid var(--health-border);
+        border-radius: .875rem;
+        background: var(--health-surface);
+    }
+    .health-package-row {
+        display: grid;
+        gap: .375rem;
+        padding-block: .875rem;
+        font-size: .8125rem;
+        line-height: 1.5;
+        color: var(--health-muted);
+        + li { border-block-start: 1px solid var(--health-border); }
+        p { margin: 0; }
+    }
+    .health-package-name {
+        gap: .125rem .625rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: -.025em;
+        strong { color: var(--health-ink); font-weight: 650; }
+    }
+    .health-package-latest { color: var(--health-success); font-weight: 600; }
+    .health-package-risk {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        [data-risk="high"], [data-risk="critical"] { color: var(--health-danger); }
+        [data-risk="medium"] { color: var(--health-warning); }
+        [data-risk="low"] { color: var(--health-info); }
+        a {
+            display: inline-flex;
+            align-items: center;
+            gap: .25rem;
+            color: var(--health-accent);
+            font-weight: 500;
+            &:hover, &:focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+            svg { flex: none; width: .875rem; height: .875rem; }
+        }
+    }
+    @container (max-width: 22rem) {
+        .health-package-risk, .health-package-name:has(.health-package-latest) {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+    }
+    @container (max-width: 19rem) {
+        .health-package-heading {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+    }
+}
+
 .health-details-result {
     display: grid;
     justify-items: start;
