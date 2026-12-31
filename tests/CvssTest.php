@@ -157,17 +157,149 @@ class CvssTest extends TestCase
             HTML;
     }
 
-    public function test_runtime_uses_the_php_advisory_score_without_another_request(): void
+    private function changes(string $fixed): string
     {
-        Http::fake(['api.github.com/repos/php/php-src/security-advisories*' => Http::response([[
-            'ghsa_id' => self::GHSA, 'severity' => 'critical', 'cvss_severities' => ['cvss_v4' => ['score' => 9.3]],
-            'vulnerabilities' => [['vulnerable_version_range' => '>= 8.0.0', 'patched_versions' => '10.0.0']],
-        ]])]);
+        return '<h3>Version ' . $fixed . '</h3><ul><li>Fixed <a href="https://github.com/php/php-src/security/advisories/' . self::GHSA . '">' . self::GHSA . '</a></li></ul>';
+    }
+
+    /** @return array<string,mixed> */
+    private function page(string $lower = '0', string $upper = '10.0.0', bool $inclusive = false, bool $linked = true): array
+    {
+        $cna = [
+            'affected' => [['vendor' => 'PHP Group', 'product' => 'PHP', 'versions' => [[
+                'status' => 'affected', 'version' => $lower, ($inclusive ? 'lessThanOrEqual' : 'lessThan') => $upper,
+            ]]]],
+            'metrics' => [['cvssV4_0' => ['baseScore' => 9.3, 'baseSeverity' => 'CRITICAL']]],
+            'references' => $linked ? [['url' => 'https://github.com/php/php-src/security/advisories/' . self::GHSA]] : [],
+        ];
+        $entry = ['cve-2026-1234', [
+            'cveMetadata' => ['cveId' => 'CVE-2026-1234', 'state' => 'PUBLISHED'],
+            'containers' => ['cna' => $cna],
+        ]];
+
+        return ['page' => 1, 'page_size' => 100, 'total_count' => 2, 'results' => ['nvd' => [$entry], 'cvelistv5' => [$entry]]];
+    }
+
+    public function test_runtime_reads_all_pages_and_deduplicates_scores_and_aliases(): void
+    {
+        $page = $this->page();
+        $page['page_size'] = 1;
+        Http::fake([
+            'vulnerability.circl.lu/api/vulnerability/search/PHP%20Group/PHP*' => Http::sequence()
+                ->push(array_replace($page, ['results' => ['nvd' => data_get($page, 'results.nvd')]]))
+                ->push(array_replace($page, ['page' => 2, 'results' => ['cvelistv5' => data_get($page, 'results.cvelistv5')]])),
+            'www.php.net/ChangeLog-8.php' => Http::response($this->changes(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '.999')),
+        ]);
         $result = PhpRuntimeSecurityCheck::new()->run();
         self::assertSame('failed', $result->status->value);
-        self::assertStringContainsString('Critical · CVSS 9.3/10 · ' . self::GHSA, $result->notificationMessage);
+        self::assertSame(1, $result->meta['finding_count']);
+        self::assertStringContainsString('Critical · CVSS 9.3/10 · CVE-2026-1234', $result->notificationMessage);
         self::assertSame(9.3, data_get($result->meta, 'cvss_max'));
         self::assertStringContainsString('CVSS 9.3/10', $this->card('PhpRuntimeSecurity', $result)->messages[0]);
-        Http::assertSentCount(1);
+        Http::assertSentCount(3);
+    }
+
+    public function test_runtime_keeps_fixes_without_a_cve_and_uses_their_public_score(): void
+    {
+        $url = 'https://github.com/php/php-src/security/advisories/' . self::GHSA;
+        $version = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '.999';
+        $page = $this->page('0', '7.4.0', linked: false);
+        Http::fake([
+            'vulnerability.circl.lu/*' => Http::response($page),
+            'www.php.net/ChangeLog-8.php' => Http::response($this->changes($version)),
+            $url => Http::response($this->bulletin($url)),
+        ]);
+
+        $result = PhpRuntimeSecurityCheck::new()->run();
+        self::assertSame('failed', $result->status->value);
+        self::assertSame(1, $result->meta['finding_count']);
+        self::assertSame(8.1, data_get($result->meta, 'cvss_max'));
+        self::assertStringContainsString(self::GHSA, $result->notificationMessage);
+        self::assertStringContainsString($version, $result->notificationMessage);
+    }
+
+    public function test_runtime_keeps_cve_only_php_issue_fixes_and_their_public_score(): void
+    {
+        $url = 'https://github.com/php/php-src/security/advisories/GHSA-mhmq-mmqj-2v39';
+        $version = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '.999';
+        $issue = '<li>Fixed bug <a href="https://github.com/php/php-src/issues/21468">GH-21468</a> (CVE-2026-12184)</li>';
+        Http::fake([
+            'vulnerability.circl.lu/*' => Http::response($this->page('0', '7.4.0')),
+            'www.php.net/ChangeLog-8.php' => Http::response($this->changes($version) . $issue),
+            $url => Http::response($this->bulletin($url)),
+        ]);
+
+        $result = PhpRuntimeSecurityCheck::new()->run();
+        self::assertSame('failed', $result->status->value);
+        self::assertSame(1, $result->meta['finding_count']);
+        self::assertSame(8.1, data_get($result->meta, 'cvss_max'));
+        self::assertStringContainsString('CVE-2026-12184', $result->notificationMessage);
+        self::assertStringContainsString($version, $result->notificationMessage);
+    }
+
+    public function test_runtime_finds_new_php_issue_fixes_before_the_product_index_lists_them(): void
+    {
+        $version = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '.999';
+        $issue = '<li>Fixed bug <a href="https://github.com/php/php-src/issues/98765">GH-98765</a> (CVE-2026-98765)</li>';
+        Http::fake([
+            'vulnerability.circl.lu/api/vulnerability/search/*' => Http::response($this->page('0', '7.4.0')),
+            'vulnerability.circl.lu/api/vulnerability/CVE-2026-98765' => Http::response([
+                'cveMetadata' => ['cveId' => 'CVE-2026-98765', 'state' => 'PUBLISHED'],
+                'containers' => ['cna' => ['metrics' => [['cvssV3_1' => ['baseScore' => 8.3, 'baseSeverity' => 'HIGH']]]]],
+            ]),
+            'www.php.net/ChangeLog-8.php' => Http::response($this->changes($version) . $issue),
+        ]);
+        $result = PhpRuntimeSecurityCheck::new()->run();
+        self::assertSame('failed', $result->status->value);
+        self::assertSame(1, $result->meta['finding_count']);
+        self::assertSame(8.3, data_get($result->meta, 'cvss_max'));
+        self::assertStringContainsString('CVE-2026-98765', $result->notificationMessage);
+    }
+
+    public function test_runtime_retains_the_finding_if_optional_score_lookup_fails(): void
+    {
+        Http::fake([
+            'vulnerability.circl.lu/*' => Http::response($this->page('0', '7.4.0', linked: false)),
+            'www.php.net/ChangeLog-8.php' => Http::response($this->changes(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . '.999')),
+            'github.com/php/php-src/security/advisories/*' => Http::response('', 429),
+        ]);
+        $result = PhpRuntimeSecurityCheck::new()->run();
+        self::assertSame('warning', $result->status->value);
+        self::assertSame(1, $result->meta['finding_count']);
+        self::assertStringContainsString(self::GHSA, $result->notificationMessage);
+        self::assertArrayNotHasKey('cvss_max', $result->meta);
+    }
+
+    public function test_runtime_keeps_inclusive_bounds_and_ignores_other_branches_and_fixed_versions(): void
+    {
+        $branch = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+        $current = $branch . '.' . PHP_RELEASE_VERSION;
+        Http::fake([
+            'vulnerability.circl.lu/*' => Http::sequence()
+                ->push($this->page($branch . '.*', $current))
+                ->push($this->page($branch . '.x', $current, true))
+                ->push($this->page('9.0.0', '9.0.5'))
+                ->push($this->page('7.3.x < 7.3.6', '7.3.6')),
+            'www.php.net/ChangeLog-8.php' => Http::response($this->changes($current)),
+        ]);
+        self::assertSame('ok', PhpRuntimeSecurityCheck::new()->run()->status->value);
+        self::assertSame('failed', PhpRuntimeSecurityCheck::new()->run()->status->value);
+        self::assertSame('ok', PhpRuntimeSecurityCheck::new()->run()->status->value);
+        self::assertSame('ok', PhpRuntimeSecurityCheck::new()->run()->status->value);
+    }
+
+    public function test_incomplete_runtime_data_cannot_give_a_clean_result(): void
+    {
+        $page = $this->page();
+        Http::fake([
+            'vulnerability.circl.lu/*' => Http::sequence()
+                ->push(array_replace($page, ['total_count' => 3]))
+                ->push($this->page('0', 'unreadable'))
+                ->push($this->page()),
+            'www.php.net/ChangeLog-8.php' => Http::response('<html>unavailable</html>'),
+        ]);
+        foreach (range(1, 3) as $attempt) {
+            self::assertSame('crashed', PhpRuntimeSecurityCheck::new()->run()->status->value);
+        }
     }
 }
