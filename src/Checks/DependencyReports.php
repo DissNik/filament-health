@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use JsonException;
+use stdClass;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\PhpExecutableFinder;
 
@@ -21,7 +22,7 @@ class DependencyReports
     /** @return array<array-key, mixed> */
     public function composer(): array
     {
-        return $this->run($this->composerCommand() . ' --no-plugins --no-scripts --no-ansi --no-interaction --no-cache audit --locked --format=json --abandoned=ignore', [0, 1]);
+        return $this->audit(npm: false);
     }
 
     /** @return UpdateReport */
@@ -33,7 +34,7 @@ class DependencyReports
     /** @return array<array-key, mixed> */
     public function npmAudit(): array
     {
-        return $this->run('npm audit --json --package-lock-only --include=dev --include=optional --include=peer --ignore-scripts --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=15000', [0, 1]);
+        return $this->audit(npm: true);
     }
 
     /** @return UpdateReport */
@@ -60,25 +61,38 @@ class DependencyReports
         return $unique;
     }
 
+    /** @return array<array-key, mixed> */
+    private function audit(bool $npm): array
+    {
+        $directory = $this->workspace();
+
+        try {
+            $this->copyManifests($directory, $npm);
+            $command = $npm
+                ? 'npm audit --json --package-lock-only --include=dev --include=optional --include=peer --ignore-scripts --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=15000'
+                : $this->composerCommand() . ' --no-plugins --no-scripts --no-ansi --no-interaction'
+                    . ' --working-dir=' . escapeshellarg($directory) . ' audit --locked --format=json --abandoned=ignore';
+
+            return $this->auditReport($this->process($command, $directory, $npm));
+        } finally {
+            File::deleteDirectory($directory);
+        }
+    }
+
     /** @return UpdateReport */
     private function compatibleUpdates(bool $npm): array
     {
-        $directory = storage_path('framework/cache/health-updates/' . Str::uuid());
-        $manifest = $npm ? 'package.json' : 'composer.json';
+        $directory = $this->workspace();
         $lock = $npm ? 'package-lock.json' : 'composer.lock';
 
         try {
-            File::makeDirectory($directory, 0700, true);
-            foreach ([$manifest, $lock] as $file) {
-                if (! File::copy(base_path($file), $directory . '/' . $file)) {
-                    throw new DependencyFailure('file_error');
-                }
-            }
+            $this->copyManifests($directory, $npm);
             $current = $this->lockedPackages($directory . '/' . $lock, $npm);
             $command = $npm
                 ? 'npm update --package-lock-only --ignore-scripts --include=dev --include=optional --include=peer --no-audit --no-fund --registry=https://registry.npmjs.org --fetch-retries=0 --fetch-timeout=15000'
-                : $this->composerCommand() . ' --no-plugins --no-scripts --no-ansi --no-interaction --no-cache --working-dir=' . escapeshellarg($directory) . ' update --no-install --no-audit --no-progress';
-            $result = $this->process($command, $npm ? $directory : base_path());
+                : $this->composerCommand() . ' --no-plugins --no-scripts --no-ansi --no-interaction'
+                    . ' --working-dir=' . escapeshellarg($directory) . ' update --no-install --no-audit --no-progress';
+            $result = $this->process($command, $directory, $npm);
             $blocked = [];
             if (! $npm && $result->exitCode() === 2) {
                 $blocked = $this->securityBlockedPackages($result->errorOutput(), $current);
@@ -90,7 +104,7 @@ class DependencyReports
                     return ['locked' => [], 'blocked' => array_values($blocked)];
                 }
 
-                $result = $this->process($command . ' -- ' . implode(' ', array_map(escapeshellarg(...), $remaining)), base_path());
+                $result = $this->process($command . ' -- ' . implode(' ', array_map(escapeshellarg(...), $remaining)), $directory, false);
             }
             if ($result->exitCode() !== 0) {
                 throw new DependencyFailure('process_failed', $result->exitCode());
@@ -107,6 +121,75 @@ class DependencyReports
             return ['locked' => array_values(array_unique($updates, SORT_REGULAR)), 'blocked' => array_values($blocked)];
         } finally {
             File::deleteDirectory($directory);
+        }
+    }
+
+    private function workspace(): string
+    {
+        $directory = storage_path('framework/cache/health-updates/' . Str::uuid());
+        File::makeDirectory($directory, 0700, true);
+
+        return $directory;
+    }
+
+    private function copyManifests(string $directory, bool $npm): void
+    {
+        foreach ($npm ? ['package.json', 'package-lock.json'] : ['composer.json', 'composer.lock'] as $file) {
+            if (! File::copy(base_path($file), $directory . '/' . $file)) {
+                throw new DependencyFailure('file_error');
+            }
+        }
+        if ($npm) {
+            // npm can fetch explicit URLs even when the registry is fixed on the command line.
+            foreach (['package.json', 'package-lock.json'] as $name) {
+                $data = json_decode(File::get($directory . '/' . $name), true, flags: JSON_THROW_ON_ERROR);
+                if (! is_array($data)) {
+                    throw new DependencyFailure('invalid_manifest');
+                }
+                array_walk_recursive($data, function (mixed $value): void {
+                    if (is_string($value)) {
+                        $this->checkSource($value);
+                    }
+                });
+            }
+
+            return;
+        }
+
+        // Preserve empty maps and repository priority. Only the private copy changes.
+        $path = $directory . '/composer.json';
+        $manifest = json_decode(File::get($path), flags: JSON_THROW_ON_ERROR);
+        if (! $manifest instanceof stdClass) {
+            throw new DependencyFailure('invalid_manifest');
+        }
+        $config = $manifest->config ?? new stdClass;
+        if (! $config instanceof stdClass) {
+            throw new DependencyFailure('invalid_manifest');
+        }
+        $config->{'use-github-api'} = false;
+        $config->{'github-protocols'} = ['https'];
+        $manifest->config = $config;
+        foreach ((array) ($manifest->repositories ?? []) as $repository) {
+            if (! $repository instanceof stdClass || ! is_string($repository->url ?? null)) {
+                continue;
+            }
+            $this->checkSource($repository->url);
+            if (in_array($repository->type ?? null, ['vcs', 'github'], true)
+                && preg_match('~^(?:(?:https?|git|ssh)://)?(?:git@)?github\.com[/:]~i', $repository->url)) {
+                $repository->{'no-api'} = true;
+            }
+        }
+        $json = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if (File::put($path, $json) !== strlen($json)) {
+            throw new DependencyFailure('file_error');
+        }
+    }
+
+    private function checkSource(string $url): void
+    {
+        $host = parse_url(trim($url), PHP_URL_HOST);
+        if (is_string($host) && strtolower(rtrim($host, '.')) === 'api.github.com') {
+            throw new DependencyFailure('invalid_manifest');
         }
     }
 
@@ -151,15 +234,10 @@ class DependencyReports
         return $packages;
     }
 
-    /**
-     * @param  list<int>  $acceptedExitCodes
-     * @return array<array-key, mixed>
-     */
-    private function run(string $command, array $acceptedExitCodes): array
+    /** @return array<array-key, mixed> */
+    private function auditReport(ProcessResult $result): array
     {
-        $result = $this->process($command, base_path());
-
-        if (! in_array($result->exitCode(), $acceptedExitCodes, true)) {
+        if (! in_array($result->exitCode(), [0, 1], true)) {
             throw new DependencyFailure('process_failed', $result->exitCode());
         }
 
@@ -193,20 +271,42 @@ class DependencyReports
         return escapeshellarg($php) . ' ' . escapeshellarg($composer);
     }
 
-    private function process(string $command, string $directory): ProcessResult
+    private function process(string $command, string $directory, bool $npm): ProcessResult
     {
         $environment = [
-            'COMPOSER_HOME' => storage_path('framework/cache/composer-health'),
+            'npm_config_userconfig' => '/dev/null',
+            'npm_config_globalconfig' => $directory . '/empty.npmrc',
+            'npm_config_update_notifier' => 'false',
+            'GIT_TERMINAL_PROMPT' => '0',
             'npm_config_cache' => storage_path('framework/cache/npm-health'),
         ];
+        if (! $npm) {
+            // GitDriver requires a cache. Never share a mirror, even with a resolution retry.
+            $cache = $directory . '/cache-' . Str::uuid();
+            $environment['COMPOSER_REPOSITORIES'] = false;
+            $environment['COMPOSER_HOME'] = $directory . '/home';
+            $environment['COMPOSER'] = $directory . '/composer.json';
+            $environment['COMPOSER_CACHE_DIR'] = $cache;
+            $environment['COMPOSER_CACHE_VCS_DIR'] = $cache . '/vcs';
+            $environment['COMPOSER_CACHE_REPO_DIR'] = $cache . '/repo';
+            $environment['COMPOSER_CACHE_FILES_DIR'] = $cache . '/files';
+        }
         if (PHP_OS_FAMILY !== 'Darwin' || app()->isProduction()) {
             $environment['PATH'] = '/usr/local/bin:/usr/bin:/bin:' . (getenv('PATH') ?: '');
         }
 
         // Replace sh so a timeout stops the command itself, even when sh would wait for a child.
-        return Process::path($directory)->timeout(45)->env($environment)
+        $result = Process::path($npm ? $directory : base_path())->timeout(45)->env($environment)
             ->run(PHP_OS_FAMILY === 'Darwin' && ! app()->isProduction()
                 ? ['/bin/zsh', '-lc', $command]
                 : ['/bin/sh', '-c', 'exec ' . $command]);
+        if (! $npm && Str::contains($result->errorOutput(), [
+            'package information from this repository may be outdated',
+            'package information was loaded from the local cache and may be out of date',
+        ])) {
+            throw new DependencyFailure('stale_metadata', $result->exitCode());
+        }
+
+        return $result;
     }
 }
