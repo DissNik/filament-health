@@ -51,9 +51,7 @@ class CvssTest extends TestCase
     public function test_repository_advisory_score_reaches_card_details_and_stored_package(): void
     {
         app()->setLocale('ru');
-        Http::fake(['https://api.github.com/repos/nette/php-generator/security-advisories/' . self::GHSA => Http::response([
-            'ghsa_id' => self::GHSA, 'cvss' => ['score' => 8.1], 'withdrawn_at' => null,
-        ])]);
+        Http::fake([self::LINK => Http::response($this->bulletin(self::LINK))]);
         $check = $this->composerCheck([self::LINK]);
         $result = $check->run();
         self::assertSame('failed', $result->status->value);
@@ -81,9 +79,8 @@ class CvssTest extends TestCase
 
             return true;
         });
-        Http::fake(['api.github.com/advisories/' . self::GHSA => Http::response([
-            'ghsa_id' => self::GHSA, 'cvss_severities' => ['cvss_v3' => ['score' => 8.1]],
-        ])]);
+        $url = 'https://github.com/advisories/' . self::GHSA;
+        Http::fake([$url => Http::response($this->bulletin($url))]);
         $check = $this->composerCheck(['https://github.com/advisories/' . self::GHSA]);
         self::assertSame(8.1, data_get($check->run()->meta, 'cvss_max'));
         self::assertSame(8.1, data_get($check->run()->meta, 'cvss_max'));
@@ -93,8 +90,8 @@ class CvssTest extends TestCase
     public function test_unavailable_or_unrelated_scores_never_hide_a_finding(): void
     {
         Http::fakeSequence()
-            ->push(['ghsa_id' => 'GHSA-1111-2222-3333', 'cvss' => ['score' => 9]])
-            ->push(['ghsa_id' => 'GHSA-abcd-efgh-ijkl', 'withdrawn_at' => '2026-01-01', 'cvss' => ['score' => 8]])
+            ->push($this->bulletin('https://github.com/advisories/GHSA-1111-2222-3333'))
+            ->push($this->bulletin('https://github.com/advisories/GHSA-abcd-efgh-ijkl', 'Withdrawn'))
             ->pushStatus(429);
         $result = $this->composerCheck([
             'https://example.org/advisories/' . self::GHSA, self::LINK,
@@ -112,7 +109,7 @@ class CvssTest extends TestCase
 
     public function test_github_connection_errors_preserve_the_original_audit(): void
     {
-        Http::fake(['api.github.com/*' => Http::failedConnection()]);
+        Http::fake([self::LINK => Http::failedConnection()]);
         $result = $this->composerCheck([self::LINK])->run();
         self::assertSame('failed', $result->status->value);
         self::assertSame(1, $result->meta['finding_count']);
@@ -144,6 +141,20 @@ class CvssTest extends TestCase
         self::assertStringContainsString('Medium · CVSS 7.0/10 · lib — Second', $result->notificationMessage);
         self::assertSame(2, substr_count($result->notificationMessage, 'CVSS'));
         Http::assertNothingSent();
+    }
+
+    private function bulletin(string $url, string $state = 'Published'): string
+    {
+        $path = parse_url($url, PHP_URL_PATH);
+
+        return <<<HTML
+            <a aria-current="page" href="$path">Advisory</a>
+            <span class="Label">$state</span>
+            <div class="discussion-sidebar-item js-repository-advisory-details">
+                <h3>Severity</h3><span title="Severity: high">High</span>
+                <div data-show-dialog-id="cvss-overall-score-id"><button><span class="Button-label">8.1</span></button></div>
+            </div>
+            HTML;
     }
 
     public function test_runtime_uses_the_php_advisory_score_without_another_request(): void

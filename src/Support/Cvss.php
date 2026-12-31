@@ -43,9 +43,8 @@ final class Cvss
             return $score;
         }
 
-        // Only use the GitHub API. Some repository advisories are absent from its global feed.
-        [, $repo, $id] = $matches;
-        $path = $repo === '' ? "advisories/$id" : "repos/$repo/security-advisories/$id";
+        $id = $matches[2];
+        $url = rtrim($link, '/');
         $key = 'filament-health:cvss:' . $id;
 
         try {
@@ -55,17 +54,16 @@ final class Cvss
             }
 
             $this->remaining--;
-            $response = Http::accept('application/vnd.github+json')->withoutRedirecting()->connectTimeout(1)->timeout(2)
-                ->get('https://api.github.com/' . $path);
+            $response = Http::accept('text/html')->withoutRedirecting()->connectTimeout(1)->timeout(2)
+                ->get($url);
             if ($response->forbidden() || $response->status() === 429 || $response->serverError()) {
                 $this->remaining = 0;
 
                 return null;
             }
 
-            $data = $response->json();
-            if ($response->ok() && is_array($data) && ($data['ghsa_id'] ?? null) === $id && ! isset($data['withdrawn_at'])) {
-                $score = self::score($data);
+            if ($response->ok()) {
+                $score = AdvisoryPage::parse($response->body(), $url)?->score;
             }
             // A structured cache value preserves numeric scores across Redis round trips.
             Cache::put($key, ['score' => $score], $score === null ? 3600 : 86400);
