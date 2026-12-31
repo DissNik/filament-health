@@ -2,10 +2,10 @@
 
 namespace Dissnik\FilamentHealth\Checks;
 
-use Exception;
 use Spatie\Health\Checks\Check;
 use Spatie\Health\Checks\Result;
 use Spatie\Health\Enums\Status;
+use Throwable;
 
 class ComposerUpdatesCheck extends Check
 {
@@ -15,7 +15,9 @@ class ComposerUpdatesCheck extends Check
             $report = app(DependencyReports::class)->composerUpdates();
             $warnings = array_map(fn (array $package): string => __('filament-spatie-health::checks.blocked', ['package' => $package['name'] . ' ' . $package['version']]), $report['blocked']);
             $updates = array_map(fn (array $package): string => $package['name'] . ' — ' . $package['version'] . ' → ' . $package['latest'], $report['locked']);
-        } catch (Exception) {
+        } catch (Throwable $exception) {
+            DependencyFailure::log('ComposerUpdates', $exception);
+
             return new Result(Status::from('crashed'), __('filament-spatie-health::checks.updates_failed'));
         }
 

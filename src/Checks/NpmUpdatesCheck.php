@@ -2,10 +2,10 @@
 
 namespace Dissnik\FilamentHealth\Checks;
 
-use Exception;
 use Spatie\Health\Checks\Check;
 use Spatie\Health\Checks\Result;
 use Spatie\Health\Enums\Status;
+use Throwable;
 
 class NpmUpdatesCheck extends Check
 {
@@ -14,8 +14,8 @@ class NpmUpdatesCheck extends Check
         try {
             $report = app(DependencyReports::class)->npmUpdates();
             $updates = array_map(fn (array $package): string => $package['name'] . ' — ' . $package['version'] . ' → ' . $package['latest'], $report['locked']);
-        } catch (Exception $exception) {
-            report($exception);
+        } catch (Throwable $exception) {
+            DependencyFailure::log('NpmUpdates', $exception);
 
             return new Result(Status::from('crashed'), __('filament-spatie-health::checks.updates_failed'));
         }

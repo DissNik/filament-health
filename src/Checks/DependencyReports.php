@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
-use RuntimeException;
+use JsonException;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\PhpExecutableFinder;
 
@@ -71,7 +71,7 @@ class DependencyReports
             File::makeDirectory($directory, 0700, true);
             foreach ([$manifest, $lock] as $file) {
                 if (! File::copy(base_path($file), $directory . '/' . $file)) {
-                    throw new RuntimeException('Cannot copy dependency files.');
+                    throw new DependencyFailure('file_error');
                 }
             }
             $current = $this->lockedPackages($directory . '/' . $lock, $npm);
@@ -82,6 +82,9 @@ class DependencyReports
             $blocked = [];
             if (! $npm && $result->exitCode() === 2) {
                 $blocked = $this->securityBlockedPackages($result->errorOutput(), $current);
+                if ($blocked === []) {
+                    throw new DependencyFailure('process_failed', $result->exitCode());
+                }
                 $remaining = array_keys(array_diff_key($current, $blocked));
                 if ($remaining === []) {
                     return ['locked' => [], 'blocked' => array_values($blocked)];
@@ -90,7 +93,7 @@ class DependencyReports
                 $result = $this->process($command . ' -- ' . implode(' ', array_map(escapeshellarg(...), $remaining)), base_path());
             }
             if ($result->exitCode() !== 0) {
-                throw new RuntimeException('Dependency resolution failed.');
+                throw new DependencyFailure('process_failed', $result->exitCode());
             }
             $resolved = $this->lockedPackages($directory . '/' . $lock, $npm);
             $updates = [];
@@ -114,12 +117,8 @@ class DependencyReports
     private function securityBlockedPackages(string $error, array $current): array
     {
         preg_match_all('~\bfound ([\w.-]+/[\w.-]+)\[[^\]\r\n]+\] but these were not loaded, because they are affected by security advisories\b~', $error, $matches);
-        $blocked = array_intersect_key($current, array_flip($matches[1]));
-        if ($blocked === []) {
-            throw new RuntimeException('Dependency resolution failed.');
-        }
 
-        return $blocked;
+        return array_intersect_key($current, array_flip($matches[1]));
     }
 
     /** @return array<string, LockedPackage> */
@@ -127,7 +126,7 @@ class DependencyReports
     {
         $lock = json_decode(File::get($path), true, flags: JSON_THROW_ON_ERROR);
         if (! is_array($lock) || ! is_array($lock['packages'] ?? null) || (! $npm && ! is_array($lock['packages-dev'] ?? null))) {
-            throw new RuntimeException('Invalid dependency lock file.');
+            throw new DependencyFailure('invalid_lock');
         }
         $rows = $npm ? $lock['packages'] : [...$lock['packages'], ...$lock['packages-dev']];
         if ($npm) {
@@ -143,7 +142,7 @@ class DependencyReports
         $packages = [];
         foreach ($rows as $key => $package) {
             if ($npm && ! str_starts_with((string) $key, 'node_modules/')) {
-                throw new RuntimeException('Invalid dependency lock path.');
+                throw new DependencyFailure('invalid_lock');
             }
             $name = $package['name'] ?? Str::afterLast((string) $key, 'node_modules/');
             $packages[$npm ? (string) $key : $name] = ['name' => $name, 'version' => $package['version']];
@@ -161,15 +160,19 @@ class DependencyReports
         $result = $this->process($command, base_path());
 
         if (! in_array($result->exitCode(), $acceptedExitCodes, true)) {
-            throw new RuntimeException('Dependency command failed.');
+            throw new DependencyFailure('process_failed', $result->exitCode());
         }
 
-        $report = json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
+        try {
+            $report = json_decode($result->output(), true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw new DependencyFailure('invalid_json', $result->exitCode());
+        }
         if (! is_array($report) || isset($report['error'])) {
-            throw new RuntimeException('Invalid dependency report.');
+            throw new DependencyFailure('invalid_report', $result->exitCode());
         }
         if ($result->exitCode() !== 0 && empty($report['advisories']) && empty($report['vulnerabilities'])) {
-            throw new RuntimeException('Dependency audit failed without findings.');
+            throw new DependencyFailure('no_findings_on_error', $result->exitCode());
         }
 
         return $report;
@@ -184,7 +187,7 @@ class DependencyReports
         $php = (new PhpExecutableFinder)->find(false);
         $composer = (new ExecutableFinder)->find('composer', extraDirs: ['/usr/local/bin', '/usr/bin']);
         if ($php === false || $composer === null) {
-            throw new RuntimeException('PHP or Composer is unavailable.');
+            throw new DependencyFailure('executable_unavailable');
         }
 
         return escapeshellarg($php) . ' ' . escapeshellarg($composer);
@@ -200,9 +203,10 @@ class DependencyReports
             $environment['PATH'] = '/usr/local/bin:/usr/bin:/bin:' . (getenv('PATH') ?: '');
         }
 
+        // Replace sh so a timeout stops the command itself, even when sh would wait for a child.
         return Process::path($directory)->timeout(45)->env($environment)
             ->run(PHP_OS_FAMILY === 'Darwin' && ! app()->isProduction()
                 ? ['/bin/zsh', '-lc', $command]
-                : ['/bin/sh', '-c', $command]);
+                : ['/bin/sh', '-c', 'exec ' . $command]);
     }
 }

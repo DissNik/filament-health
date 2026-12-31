@@ -4,11 +4,11 @@ namespace Dissnik\FilamentHealth\Checks;
 
 use Dissnik\FilamentHealth\Support\Cvss;
 use Dissnik\FilamentHealth\Support\SecurityFindings;
-use Exception;
 use Illuminate\Support\Facades\Validator;
 use Spatie\Health\Checks\Check;
 use Spatie\Health\Checks\Result;
 use Spatie\Health\Enums\Status;
+use Throwable;
 
 class DependencySecurityCheck extends Check
 {
@@ -23,9 +23,13 @@ class DependencySecurityCheck extends Check
 
     public function run(): Result
     {
+        $check = $this->usesNpm ? 'NpmSecurity' : 'ComposerSecurity';
+
         try {
             $findings = $this->usesNpm ? $this->npmFindings() : $this->composerFindings();
-        } catch (Exception) {
+        } catch (Throwable $exception) {
+            DependencyFailure::log($check, $exception);
+
             return new Result(Status::from('crashed'), __('filament-spatie-health::checks.audit_failed'));
         }
 
@@ -38,8 +42,8 @@ class DependencySecurityCheck extends Check
                         $packages[$index]['version'] = $versions[$package['name']];
                     }
                 }
-            } catch (Exception $exception) {
-                report($exception);
+            } catch (Throwable $exception) {
+                DependencyFailure::log($check, $exception, versions: true);
             }
         }
         $result = Result::make()->meta(['finding_count' => count($findings), 'packages' => $packages]);
